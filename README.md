@@ -1,6 +1,7 @@
 # Cube Cam
 
-A 3x3 Rubik's cube coach. Enter your cube's colours (or a scramble) and get:
+A 3x3 Rubik's cube coach. Scan your cube with the camera, enter its colours by hand, or type a
+scramble, and get:
 
 - a **CFOP solution** you can follow step by step on a 3D cube: cross, four F2L pairs, OLL, PLL;
 - the **shortest solution** (about 20 moves, Kociemba two-phase).
@@ -10,7 +11,24 @@ your cross / X-cross, each F2L pair, OLL and PLL (2-look spotted), splits, turns
 pauses, a checked better way for every step, the top three things to practise and a 0–10 score
 with its breakdown.
 
-Coming next (see the plan): camera scanning of the faces, then solve-video analysis.
+Coming next (see the plan): solve-video analysis.
+
+## Scan your cube with the camera
+
+On the Solve page press **Scan with camera** and show the six faces one by one; the scanner says
+how to hold the cube for each (white on top for the four side faces, then tip it for white and
+yellow). Each face can also be a photo (**Use a photo**), which on a phone opens the camera app.
+
+- Cube Cam finds the sticker grid, reads nine colours per face, then shares the 54 stickers out
+  between the six colours using your cube's own centres, with a light correction per face.
+- If a face was held a quarter turn off, or a couple of stickers don't fit a real cube, it fixes
+  the likeliest mistake and says so. Stickers it was unsure of, or changed, are marked on the net.
+- It notices a wrong face shown (for example blue when it asked for green).
+- The live camera needs a secure page: it works on http://localhost on this computer. Opening
+  the app from a phone over the network (http://192.168…) blocks the camera; use **Use a photo**
+  there.
+- Tested on drawn test pictures (700 of 700 cubes read exactly, with uneven and coloured light,
+  blur, glare and tilt), not yet on real camera pictures.
 
 ## Analyze a solve: how to write your moves
 
@@ -46,7 +64,7 @@ First-time setup if the folders are fresh:
 
 ```powershell
 py -3.12 -m venv backend\.venv
-backend\.venv\Scripts\python.exe -m pip install fastapi "uvicorn[standard]" numpy pydantic pytest httpx python-multipart RubikTwoPhase
+backend\.venv\Scripts\python.exe -m pip install fastapi "uvicorn[standard]" numpy pydantic pytest httpx python-multipart RubikTwoPhase opencv-python-headless scipy
 cd frontend; npm install
 ```
 
@@ -102,6 +120,8 @@ backend/cubecam/cube/       cube model, notation, validation, rotations
 backend/cubecam/solvers/    shortest (two-phase) and CFOP (cross, f2l, ll, solver)
 backend/cubecam/algs/       algorithm files, library loader, checker
 backend/cubecam/analysis/   solve analysis: parse, phases, coach (tips + score), example
+backend/cubecam/vision/     camera scan: faces (find the grid, read colours), colors (classify,
+                            repair), synth (drawn test pictures)
 backend/cubecam/api/        FastAPI routes
-frontend/src/               React app (net editor, 3D player via cubing.js, solution view)
+frontend/src/               React app (net editor, camera scanner, 3D player via cubing.js, solution view)
 ```

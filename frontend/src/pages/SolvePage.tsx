@@ -1,6 +1,7 @@
-import { useMemo, useState } from "react";
-import { ApiError, api, type CfopSolution, type OptimalSolution } from "../api";
+import { useMemo, useRef, useState } from "react";
+import { ApiError, api, type CfopSolution, type OptimalSolution, type ScanResult } from "../api";
 import { CubeNet, Palette } from "../components/CubeNet";
+import { CubeScanner } from "../components/CubeScanner";
 import { SolutionPanel } from "../components/SolutionPanel";
 import { COLOR_NAME, COLORS, EMPTY, SOLVED, countColors, setSticker, type Color } from "../cube";
 
@@ -18,6 +19,13 @@ export function SolvePage() {
   const [optimal, setOptimal] = useState<OptimalSolution | null>(null);
   const [optimalNote, setOptimalNote] = useState<string | null>(null);
   const [solvedFor, setSolvedFor] = useState<string | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const scanBtn = useRef<HTMLButtonElement>(null);
+  const endScan = () => {
+    setScanning(false);
+    setTimeout(() => scanBtn.current?.focus(), 0);
+  };
+  const [check, setCheck] = useState<Set<number>>(new Set());
 
   const counts = useMemo(() => countColors(facelets), [facelets]);
   const empty = counts["?"] ?? 0;
@@ -27,6 +35,26 @@ export function SolvePage() {
     setFacelets(next);
     setErrors([]);
     setBad(new Set());
+    setCheck(new Set());
+  };
+
+  const applyScan = (r: ScanResult) => {
+    // faces not scanned keep their centre so they can be filled on the net
+    const next = r.facelets
+      .split("")
+      .map((c, i) => (c === "?" ? EMPTY[i] : c))
+      .join("");
+    endScan();
+    setFacelets(next);
+    setScramble("");
+    setCheck(new Set(r.uncertain));
+    if (r.complete && !r.valid) {
+      setErrors(r.errors);
+      setBad(new Set(r.bad_stickers));
+    } else {
+      setErrors([]);
+      setBad(new Set());
+    }
   };
 
   const solve = async (f = facelets, crossChoice: Cross = cross) => {
@@ -90,17 +118,32 @@ export function SolvePage() {
       <section className="input" aria-labelledby="your-cube">
         <h1 id="your-cube">Your cube</h1>
         <p className="lede">
-          Hold it with white on top and green facing you, then copy each face onto the net.
+          Scan it with your camera, or hold it with white on top and green facing you and copy each face onto the net.
           Click a sticker to paint it, or focus a sticker and type <span className="keys">W Y G B R O</span>.
         </p>
+        <button ref={scanBtn} type="button" className="btn btn-scan" onClick={() => setScanning(true)}>
+          Scan with camera
+        </button>
 
         <CubeNet
           facelets={facelets}
           paint={paint}
           bad={bad}
+          check={check}
           onPick={setPaint}
-          onPaint={(i, c) => changeCube(setSticker(facelets, i, c))}
+          onPaint={(i, c) => {
+            const rest = new Set(check);
+            rest.delete(i);
+            changeCube(setSticker(facelets, i, c));
+            setCheck(rest);
+          }}
         />
+        {check.size > 0 && (
+          <p className="check-note">
+            <span className="check-mark" aria-hidden="true" />
+            {check.size} sticker{check.size > 1 ? "s are" : " is"} marked to check against your cube: the camera wasn&apos;t sure, or Cube Cam corrected {check.size > 1 ? "them" : "it"}. Painting a sticker clears its mark.
+          </p>
+        )}
         <Palette paint={paint} counts={counts} onPick={setPaint} />
 
         <div className="row-actions">
@@ -168,6 +211,8 @@ export function SolvePage() {
           </div>
         )}
       </section>
+
+      {scanning && <CubeScanner onUse={applyScan} onClose={endScan} />}
 
       <div className="output">
         {stale && <p className="note">The cube changed since this solution. Press Solve again.</p>}

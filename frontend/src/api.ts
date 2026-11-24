@@ -100,6 +100,28 @@ export type Analysis = {
 
 export type ExampleSolve = { scramble: string; solution: string; total_time: number; note: string };
 
+export type FaceRead = {
+  colors: string[];
+  /** 9 cells, each 4 corner points in the picture the server read (width x height) */
+  cells: number[][][];
+  width: number;
+  height: number;
+  grid_found: boolean;
+  warnings: string[];
+};
+
+export type ScanResult = {
+  facelets: string;
+  confidence: (number | null)[];
+  uncertain: number[];
+  repaired: number[];
+  notes: string[];
+  complete: boolean;
+  valid: boolean | null;
+  errors: string[];
+  bad_stickers: number[];
+};
+
 export class ApiError extends Error {
   errors: string[];
   badStickers: number[];
@@ -115,10 +137,11 @@ export class ApiError extends Error {
 async function call<T>(path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
+    const form = body instanceof FormData;
     res = await fetch(`/api${path}`, {
       method: body === undefined ? "GET" : "POST",
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: body === undefined || form ? undefined : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : form ? body : JSON.stringify(body),
     });
   } catch {
     throw new ApiError(0, ["Can't reach the Cube Cam server. Is the backend running on port 8000?"]);
@@ -161,5 +184,12 @@ export const api = {
   analyze: (scramble: string, solution: string, total_time: number | null) =>
     call<Analysis>("/analyze", { scramble, solution, total_time }),
   example: () => call<ExampleSolve>("/analyze/example"),
+  scanFace: (image: Blob, mode: "guide" | "photo") => {
+    const f = new FormData();
+    f.append("image", image, mode === "guide" ? "face.jpg" : "photo.jpg");
+    f.append("mode", mode);
+    return call<FaceRead>("/scan/face", f);
+  },
+  classifyScan: (faces: Partial<Record<string, string[]>>) => call<ScanResult>("/scan/classify", { faces }),
   health: () => call<{ ok: boolean; optimal_ready: boolean }>("/health"),
 };

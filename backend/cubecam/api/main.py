@@ -6,9 +6,11 @@ Run:  uvicorn cubecam.api.main:app --reload --port 8000   (from the backend fold
 from __future__ import annotations
 
 import random
+from dataclasses import asdict
+from typing import Annotated
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -184,3 +186,53 @@ def analyze_example():
     from ..analysis.example import example
 
     return example()
+
+
+# ---------------------------------------------------------------------------------------
+# camera scan
+
+MAX_IMAGE_BYTES = 12 * 1024 * 1024
+HEX = r"^#[0-9a-fA-F]{6}$"
+
+
+class ScanClassifyIn(BaseModel):
+    faces: dict[str, list[Annotated[str, Field(pattern=HEX)]] | None] = Field(
+        ..., description="U/R/F/D/L/B -> nine '#rrggbb' colours row by row, or null if not scanned"
+    )
+
+
+@app.post("/api/scan/face")
+async def scan_face(image: UploadFile = File(...), mode: str = Form("guide")):
+    """Read one face from a picture: the camera guide square (mode=guide) or any photo (mode=photo)."""
+    import cv2
+    import numpy as np
+
+    from ..vision.faces import read_face
+
+    data = await image.read(MAX_IMAGE_BYTES + 1)
+    if len(data) > MAX_IMAGE_BYTES:
+        raise HTTPException(413, detail={"errors": ["That picture is too large (over 12 MB). Use a smaller one."]})
+    img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR) if data else None
+    if img is None:
+        raise HTTPException(422, detail={"errors": ["Cube Cam can't open that file. Use a JPEG or PNG picture."]})
+    r = read_face(img, guide=mode != "photo")
+    if r is None:
+        raise HTTPException(
+            422,
+            detail={"errors": ["Cube Cam couldn't find a cube face in that photo. Take it straight on, with the face filling most of the picture."]},
+        )
+    return asdict(r)
+
+
+@app.post("/api/scan/classify")
+def scan_classify(body: ScanClassifyIn):
+    """Turn the colours read on the scanned faces into sticker letters (all six: a full cube)."""
+    from ..vision.colors import classify
+
+    bad = [f for f in body.faces if f not in "URFDLB" or len(f) != 1]
+    if bad:
+        raise HTTPException(422, detail={"errors": [f"Unknown face {bad[0]!r}; use U R F D L B."]})
+    try:
+        return asdict(classify(body.faces))
+    except ValueError as exc:
+        raise HTTPException(422, detail={"errors": [str(exc)]})

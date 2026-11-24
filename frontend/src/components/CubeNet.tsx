@@ -5,6 +5,8 @@ type Props = {
   facelets: string;
   paint: Color;
   bad: Set<number>;
+  /** stickers the camera was unsure of: worth checking against the real cube */
+  check?: Set<number>;
   onPaint: (index: number, color: Color) => void;
   onPick: (color: Color) => void;
 };
@@ -15,7 +17,7 @@ const KEY_TO_COLOR: Record<string, Color> = { w: "W", y: "Y", g: "G", b: "B", r:
  * The cube unfolded as a cross: the memorable element of the page.  Each face is a block of
  * black plastic with nine stickers; centres are fixed and show which face is which.
  */
-export function CubeNet({ facelets, paint, bad, onPaint, onPick }: Props) {
+export function CubeNet({ facelets, paint, bad, check, onPaint, onPick }: Props) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const focusNext = (i: number) => {
@@ -76,7 +78,7 @@ export function CubeNet({ facelets, paint, bad, onPaint, onPick }: Props) {
               const center = k === 4;
               const label = center
                 ? `${FACE_NAME[face]} centre, ${COLOR_NAME[s as Color]}`
-                : `${FACE_NAME[face]} sticker ${k + 1}: ${s === "?" ? "empty" : COLOR_NAME[s as Color]}`;
+                : `${FACE_NAME[face]} sticker ${k + 1}: ${s === "?" ? "empty" : COLOR_NAME[s as Color]}${check?.has(i) ? ", check this one" : ""}`;
               return (
                 <button
                   key={k}
@@ -84,7 +86,7 @@ export function CubeNet({ facelets, paint, bad, onPaint, onPick }: Props) {
                     refs.current[i] = el;
                   }}
                   type="button"
-                  className={`sticker c-${s === "?" ? "none" : s}${center ? " is-center" : ""}${bad.has(i) ? " is-bad" : ""}`}
+                  className={`sticker c-${s === "?" ? "none" : s}${center ? " is-center" : ""}${bad.has(i) ? " is-bad" : ""}${check?.has(i) && !bad.has(i) ? " is-check" : ""}`}
                   aria-label={label}
                   aria-disabled={center || undefined}
                   title={center ? `${FACE_NAME[face]} (centre stays fixed)` : undefined}
