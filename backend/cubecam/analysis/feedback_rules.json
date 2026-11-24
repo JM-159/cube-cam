@@ -1,0 +1,22 @@
+{
+  "description": "Thresholds for solve feedback. Times in seconds.",
+  "pause_min_s": 0.5,
+  "default_seconds_per_move": 0.25,
+  "typical_share": {"cross": 0.13, "f2l": 0.5, "oll": 0.16, "pll": 0.18},
+  "share_margin": 0.1,
+  "cross_extra_moves": 2,
+  "pair_extra_moves": 3,
+  "ll_extra_moves": 3,
+  "recognition_slow_s": 0.8,
+  "recognition_good_s": 0.4,
+  "f2l_rotations_many": 2,
+  "seconds_per_rotation": 0.3,
+  "colour_neutral_gain_moves": 2,
+  "lookahead_min_pause_total_s": 0.6,
+  "lookahead_tps_ratio": 0.6,
+  "cancel_min_moves": 2,
+  "score": {
+    "weights_timed": {"efficiency": 0.4, "speed": 0.3, "flow": 0.3},
+    "tps_for_full_marks": 12
+  }
+}

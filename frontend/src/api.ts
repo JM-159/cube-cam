@@ -1,0 +1,165 @@
+export type Step = {
+  phase: "inspection" | "cross" | "f2l" | "oll" | "pll" | "auf";
+  title: string;
+  moves: string[];
+  move_count: number;
+  rotations: number;
+  explanation: string;
+  stickering: string;
+  case_id: string | null;
+  case_name: string | null;
+  source: string | null;
+  pair_colors: string[] | null;
+};
+
+export type CfopSolution = {
+  cross_color: string;
+  steps: Step[];
+  moves: string[];
+  total_moves: number;
+  total_rotations: number;
+  time_ms: number;
+  setup: string;
+  exact_colors: boolean;
+};
+
+export type OptimalSolution = {
+  moves: string[];
+  length: number;
+  setup: string;
+  exact_colors: boolean;
+};
+
+export type Alternative = {
+  moves: string[];
+  move_count: number;
+  verified: boolean;
+  label: string;
+  case_id: string | null;
+  case_name: string | null;
+};
+
+export type AnalysisPhase = {
+  key: "inspection" | "cross" | "f2l" | "oll" | "pll" | "auf" | "rest";
+  title: string;
+  start: number;
+  end: number;
+  moves: string[];
+  move_count: number;
+  rotations: number;
+  skip: boolean;
+  two_look: boolean;
+  notes: string[];
+  pairs: string[];
+  pair_colors: string[][];
+  time: number | null;
+  recognition: number | null;
+  execution: number | null;
+  tps: number | null;
+  alternative: Alternative | null;
+  case_id: string | null;
+  case_name: string | null;
+  used_library_alg: boolean;
+};
+
+export type Tip = {
+  key: string;
+  phase: string;
+  title: string;
+  detail: string;
+  saves_moves: number;
+  saves_s: number;
+  moves: string | null;
+};
+
+export type ScorePart = { key: string; name: string; score: number; detail: string };
+
+export type Analysis = {
+  scramble: string;
+  moves: string[];
+  times: number[] | null;
+  summary: {
+    solved: boolean;
+    cross_color: string;
+    cross_color_name: string;
+    moves: number;
+    rotations: number;
+    time: number | null;
+    tps: number | null;
+    score: number | null;
+    score_parts: ScorePart[];
+    reference_moves: number;
+    timed: boolean;
+  };
+  phases: AnalysisPhase[];
+  pauses: { index: number; before_move: string; gap: number; phase: string }[];
+  tips: Tip[];
+  top: Tip[];
+  errors: string[];
+};
+
+export type ExampleSolve = { scramble: string; solution: string; total_time: number; note: string };
+
+export class ApiError extends Error {
+  errors: string[];
+  badStickers: number[];
+  status: number;
+  constructor(status: number, errors: string[], badStickers: number[] = []) {
+    super(errors.join(" "));
+    this.status = status;
+    this.errors = errors;
+    this.badStickers = badStickers;
+  }
+}
+
+async function call<T>(path: string, body?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, {
+      method: body === undefined ? "GET" : "POST",
+      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, ["Can't reach the Cube Cam server. Is the backend running on port 8000?"]);
+  }
+  if (!res.ok) {
+    let errors = [`The server answered ${res.status}.`];
+    let bad: number[] = [];
+    try {
+      const data = await res.json();
+      const d = data.detail;
+      if (d && Array.isArray(d.errors)) {
+        errors = d.errors;
+        bad = d.bad_stickers ?? [];
+      } else if (Array.isArray(d)) {
+        errors = d.map((e: { msg?: string }) => e.msg ?? String(e));
+      }
+    } catch {
+      /* keep the generic message */
+    }
+    throw new ApiError(res.status, errors, bad);
+  }
+  return (await res.json()) as T;
+}
+
+export const api = {
+  fromScramble: (scramble: string) =>
+    call<{ facelets: string; scramble: string }>("/cube/from-scramble", { scramble }),
+  validate: (facelets: string) =>
+    call<{ valid: boolean; errors: string[]; bad_stickers: number[] }>("/cube/validate", { facelets }),
+  randomScramble: () => call<{ scramble: string }>("/scramble/random"),
+  solveCfop: (facelets: string, cross_color: string | null) =>
+    call<CfopSolution>("/solve/cfop", { facelets, cross_color }),
+  solveOptimal: (facelets: string) => call<OptimalSolution>("/solve/optimal", { facelets }),
+  algs: () =>
+    call<{
+      ok: boolean;
+      report: string[];
+      sets: Record<string, { id: string; name: string; group: string; algs: string[]; preferred: number; source: string }[]>;
+    }>("/algs"),
+  analyze: (scramble: string, solution: string, total_time: number | null) =>
+    call<Analysis>("/analyze", { scramble, solution, total_time }),
+  example: () => call<ExampleSolve>("/analyze/example"),
+  health: () => call<{ ok: boolean; optimal_ready: boolean }>("/health"),
+};

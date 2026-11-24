@@ -1,0 +1,27 @@
+{
+  "set": "PLL",
+  "description": "Permute the last layer. Standard public algorithms; replace with your own. Every algorithm is written for the case as shown with the solved F2L on the bottom. Recognition is generated automatically from the algorithm, so any correct algorithm works.",
+  "cases": [
+    {"id": "Aa", "name": "Aa-perm", "group": "Corners only", "algs": ["x R' U R' D2 R U' R' D2 R2 x'"], "preferred": 0},
+    {"id": "Ab", "name": "Ab-perm", "group": "Corners only", "algs": ["x R2 D2 R U R' D2 R U' R x'"], "preferred": 0},
+    {"id": "E", "name": "E-perm", "group": "Corners only", "algs": ["x' R U' R' D R U R' D' R U R' D R U' R' D' x"], "preferred": 0},
+    {"id": "Ua", "name": "Ua-perm", "group": "Edges only", "algs": ["M2 U M U2 M' U M2", "R U' R U R U R U' R' U' R2"], "preferred": 0},
+    {"id": "Ub", "name": "Ub-perm", "group": "Edges only", "algs": ["M2 U' M U2 M' U' M2", "R2 U R U R' U' R' U' R' U R'"], "preferred": 0},
+    {"id": "H", "name": "H-perm", "group": "Edges only", "algs": ["M2 U M2 U2 M2 U M2"], "preferred": 0},
+    {"id": "Z", "name": "Z-perm", "group": "Edges only", "algs": ["M' U M2 U M2 U M' U2 M2"], "preferred": 0},
+    {"id": "T", "name": "T-perm", "group": "Adjacent corner swap", "algs": ["R U R' U' R' F R2 U' R' U' R U R' F'"], "preferred": 0},
+    {"id": "F", "name": "F-perm", "group": "Adjacent corner swap", "algs": ["R' U' F' R U R' U' R' F R2 U' R' U' R U R' U R"], "preferred": 0},
+    {"id": "Ja", "name": "Ja-perm", "group": "Adjacent corner swap", "algs": ["R' U L' U2 R U' R' U2 R L"], "preferred": 0},
+    {"id": "Jb", "name": "Jb-perm", "group": "Adjacent corner swap", "algs": ["R U R' F' R U R' U' R' F R2 U' R'"], "preferred": 0},
+    {"id": "Ra", "name": "Ra-perm", "group": "Adjacent corner swap", "algs": ["R U' R' U' R U R D R' U' R D' R' U2 R'"], "preferred": 0},
+    {"id": "Rb", "name": "Rb-perm", "group": "Adjacent corner swap", "algs": ["R2 F R U R U' R' F' R U2 R' U2 R"], "preferred": 0},
+    {"id": "Ga", "name": "Ga-perm", "group": "G perms", "algs": ["R2 U R' U R' U' R U' R2 U' D R' U R D'"], "preferred": 0},
+    {"id": "Gb", "name": "Gb-perm", "group": "G perms", "algs": ["R' U' R U D' R2 U R' U R U' R U' R2 D"], "preferred": 0},
+    {"id": "Gc", "name": "Gc-perm", "group": "G perms", "algs": ["R2 U' R U' R U R' U R2 U D' R U' R' D"], "preferred": 0},
+    {"id": "Gd", "name": "Gd-perm", "group": "G perms", "algs": ["R U R' U' D R2 U' R U' R' U R' U R2 D'"], "preferred": 0},
+    {"id": "Na", "name": "Na-perm", "group": "Diagonal corner swap", "algs": ["R U R' U R U R' F' R U R' U' R' F R2 U' R' U2 R U' R'"], "preferred": 0},
+    {"id": "Nb", "name": "Nb-perm", "group": "Diagonal corner swap", "algs": ["R' U R U' R' F' U' F R U R' F R' F' R U' R"], "preferred": 0},
+    {"id": "V", "name": "V-perm", "group": "Diagonal corner swap", "algs": ["R' U R' U' y R' F' R2 U' R' U R' F R F y'"], "preferred": 0},
+    {"id": "Y", "name": "Y-perm", "group": "Diagonal corner swap", "algs": ["F R U' R' U' R U R' F' R U R' U' R' F R F'"], "preferred": 0}
+  ]
+}

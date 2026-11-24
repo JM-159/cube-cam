@@ -1,0 +1,107 @@
+# Cube Cam
+
+A 3x3 Rubik's cube coach. Enter your cube's colours (or a scramble) and get:
+
+- a **CFOP solution** you can follow step by step on a 3D cube: cross, four F2L pairs, OLL, PLL;
+- the **shortest solution** (about 20 moves, Kociemba two-phase).
+
+And **analyze your own solve**: paste the scramble and your moves (optionally with times) to get
+your cross / X-cross, each F2L pair, OLL and PLL (2-look spotted), splits, turns per second,
+pauses, a checked better way for every step, the top three things to practise and a 0–10 score
+with its breakdown.
+
+Coming next (see the plan): camera scanning of the faces, then solve-video analysis.
+
+## Analyze a solve: how to write your moves
+
+```
+x2                                   // inspection rotations (no time needed)
+R@0.35 D'@0.56 F@0.80 ...            // a time after @ = seconds since the timer started
+y R@1.95 U@2.20 R'@2.45 ...
+```
+
+- Times are optional. Without them you get steps, move counts and better ways, but no speed or pauses.
+- Smart-cube exports in milliseconds (`R@520`) are recognised.
+- Comments after `//` are ignored: the steps are found from the cube itself.
+- The thresholds behind the tips (what counts as a pause, typical split shares, …) are in
+  `backend/cubecam/analysis/feedback_rules.json`.
+
+## Run it
+
+Backend (Python 3.12), from `backend/`:
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn cubecam.api.main:app --port 8000
+```
+
+Frontend (Node 24), from `frontend/`:
+
+```powershell
+npm run dev
+```
+
+Open http://localhost:5173.
+
+First-time setup if the folders are fresh:
+
+```powershell
+py -3.12 -m venv backend\.venv
+backend\.venv\Scripts\python.exe -m pip install fastapi "uvicorn[standard]" numpy pydantic pytest httpx python-multipart RubikTwoPhase
+cd frontend; npm install
+```
+
+The first time the backend starts it builds the shortest-solution tables (about 70 MB in
+`backend/data/tables/`, roughly 20 minutes, only once). CFOP solving works straight away; the
+"Shortest" tab says when its tables are still being prepared.
+
+## Use your own algorithms
+
+The algorithms live in `backend/cubecam/algs/data/`:
+
+| File        | Cases | What it does                                   |
+|-------------|-------|------------------------------------------------|
+| `f2l.json`  | 41    | Insert a pair into the front-right (FR) slot    |
+| `oll.json`  | 57    | Make the top layer one colour                   |
+| `pll.json`  | 21    | Move the last-layer pieces to their places      |
+
+Each case looks like this:
+
+```json
+{ "id": "OLL 27", "name": "Sune", "group": "Edges oriented (OCLL)",
+  "algs": ["R U R' U R U2 R'", "y' R' U2 R U R' U R"], "preferred": 0 }
+```
+
+- `algs` can hold several algorithms; `preferred` (0-based) is the one the solver shows.
+  The others are still recognised later when your own solves are analysed.
+- You never describe what a case looks like: the app works that out from the algorithm.
+  Any correct algorithm is recognised, with any AUF.
+- F2L algorithms are written for the front-right slot. Front-left versions are mirrored
+  automatically. Add `"slot": "FL"` (or `BR`/`BL`) if you write one for another slot.
+
+After editing, check the library:
+
+```powershell
+backend\.venv\Scripts\python.exe -m cubecam.algs.check
+```
+
+It reports coverage against every possible position (F2L 149, OLL 216, PLL 288),
+algorithms that break F2L, and two ids that solve the same case. If an F2L case is missing,
+the solver still finds a solution by search and says so in the step text.
+`--fill-f2l` regroups F2L algorithms into one entry per case and fills gaps by search.
+
+## Tests
+
+```powershell
+cd backend; .\.venv\Scripts\python.exe -m pytest -q
+```
+
+## Layout
+
+```
+backend/cubecam/cube/       cube model, notation, validation, rotations
+backend/cubecam/solvers/    shortest (two-phase) and CFOP (cross, f2l, ll, solver)
+backend/cubecam/algs/       algorithm files, library loader, checker
+backend/cubecam/analysis/   solve analysis: parse, phases, coach (tips + score), example
+backend/cubecam/api/        FastAPI routes
+frontend/src/               React app (net editor, 3D player via cubing.js, solution view)
+```

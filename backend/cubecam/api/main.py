@@ -1,0 +1,186 @@
+"""HTTP API for the Cube Cam web app.
+
+Run:  uvicorn cubecam.api.main:app --reload --port 8000   (from the backend folder)
+"""
+
+from __future__ import annotations
+
+import random
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
+
+from ..algs.library import default_library, reload as reload_library
+from ..cube.model import SOLVED_COLORS, Cube
+from ..cube.notation import fmt, invert, parse
+from ..cube.rotations import FACE_MOVES, rotation_for_centers
+from ..cube.validate import validate
+from ..solvers import optimal
+from ..solvers.cfop.solver import solve_cfop
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    default_library()
+    from ..solvers.cfop.cross import distance_table
+
+    distance_table()
+    optimal.warm_up_async()
+    yield
+
+
+app = FastAPI(title="Cube Cam API", version="0.1.0", lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+class ScrambleIn(BaseModel):
+    scramble: str = Field(..., max_length=2000)
+
+
+class FaceletsIn(BaseModel):
+    facelets: str = Field(..., min_length=54, max_length=54, description="54 colour letters, URFDLB order")
+
+
+class AnalyzeIn(BaseModel):
+    scramble: str = Field(..., max_length=2000)
+    solution: str = Field(..., max_length=20000, description="moves, optional move@seconds, // comments")
+    total_time: float | None = Field(None, gt=0, le=3600)
+
+
+class SolveIn(FaceletsIn):
+    cross_color: str | None = Field(None, description="W/Y/G/B/R/O, 'best', or null for white")
+    optimal_timeout: float = Field(2.0, ge=0.2, le=10)
+
+
+def _check(facelets: str) -> Cube:
+    res = validate(facelets)
+    if not res.valid:
+        raise HTTPException(422, detail={"errors": res.errors, "bad_stickers": res.bad_stickers})
+    return Cube(facelets)
+
+
+def _setup_for(cube: Cube, solution: list[str]) -> tuple[str, bool]:
+    """Moves that turn a standard solved cube into ``cube`` (for the 3D player).
+
+    Returns (setup, exact) where exact=False means the colour scheme is not the standard one,
+    so the player shows the same position in standard colours.
+    """
+    end = cube.move(solution) if solution else cube
+    centers = "".join(end.s[i] for i in (4, 13, 22, 31, 40, 49))
+    rot = rotation_for_centers(centers)
+    setup = ([rot] if rot else []) + invert(solution)
+    return fmt(setup), rot is not None
+
+
+@app.get("/api/health")
+def health():
+    return {"ok": True, "optimal_ready": optimal.is_ready()}
+
+
+@app.post("/api/cube/from-scramble")
+def from_scramble(body: ScrambleIn):
+    try:
+        moves = parse(body.scramble)
+    except ValueError as exc:
+        raise HTTPException(422, detail={"errors": [str(exc)]})
+    cube = Cube(SOLVED_COLORS).move(moves)
+    return {"facelets": cube.s, "scramble": fmt(moves)}
+
+
+@app.post("/api/cube/validate")
+def validate_cube(body: FaceletsIn):
+    r = validate(body.facelets)
+    return {"valid": r.valid, "errors": r.errors, "bad_stickers": r.bad_stickers}
+
+
+@app.get("/api/scramble/random")
+def random_scramble(length: int = 20):
+    """Random-move scramble (no two turns of the same face or same axis back to back)."""
+    rng = random.SystemRandom()
+    axis = {"U": 0, "D": 0, "R": 1, "L": 1, "F": 2, "B": 2}
+    out: list[str] = []
+    while len(out) < max(5, min(length, 40)):
+        m = rng.choice(FACE_MOVES)
+        if out:
+            if out[-1][0] == m[0]:
+                continue
+            if len(out) >= 2 and axis[out[-1][0]] == axis[m[0]] == axis[out[-2][0]]:
+                continue
+        out.append(m)
+    return {"scramble": fmt(out)}
+
+
+@app.post("/api/solve/optimal")
+def solve_optimal(body: SolveIn):
+    cube = _check(body.facelets)
+    if not optimal.is_ready():
+        raise HTTPException(503, detail={"errors": ["The shortest-solution tables are still being prepared (first start only). Try again in a few minutes."]})
+    if cube.is_solved():
+        return {"moves": [], "length": 0, "setup": "", "exact_colors": True}
+    moves = optimal.solve_optimal(cube.relative(), timeout=body.optimal_timeout)
+    setup, exact = _setup_for(cube, moves)
+    return {"moves": moves, "length": len(moves), "setup": setup, "exact_colors": exact}
+
+
+@app.post("/api/solve/cfop")
+def solve_cfop_route(body: SolveIn):
+    cube = _check(body.facelets)
+    cc = body.cross_color
+    if cc not in (None, "best") and cc not in cube.center_colors().values():
+        raise HTTPException(422, detail={"errors": [f"No centre has colour {cc!r}."]})
+    if cube.is_solved():
+        return {"steps": [], "moves": [], "total_moves": 0, "total_rotations": 0, "setup": "",
+                "exact_colors": True, "cross_color": cc}
+    sol = solve_cfop(cube, cross_color=cc)
+    d = sol.to_dict()
+    d["setup"], d["exact_colors"] = _setup_for(cube, sol.moves)
+    return d
+
+
+@app.get("/api/algs")
+def algorithms():
+    from ..algs.check import report
+
+    lib = default_library()
+    ok, lines, *_ = report(lib)
+    sets = {
+        name: [
+            {"id": c.id, "name": c.name, "group": c.group, "algs": [fmt(a) for a in c.algs],
+             "preferred": c.preferred, "source": c.source}
+            for c in cases
+        ]
+        for name, cases in lib.cases.items()
+    }
+    return {"ok": ok, "report": lines, "sets": sets}
+
+
+@app.post("/api/algs/reload")
+def algorithms_reload():
+    """Re-read the JSON files after you edit them."""
+    lib = reload_library()
+    return {"problems": lib.problems}
+
+
+@app.post("/api/analyze")
+def analyze_solve(body: AnalyzeIn):
+    from ..analysis.coach import AnalysisError, analyze
+    from ..analysis.parse import ParseError
+
+    try:
+        return analyze(body.scramble, body.solution, body.total_time)
+    except (AnalysisError, ParseError) as exc:
+        raise HTTPException(422, detail={"errors": [str(exc)]})
+
+
+@app.get("/api/analyze/example")
+def analyze_example():
+    from ..analysis.example import example
+
+    return example()
