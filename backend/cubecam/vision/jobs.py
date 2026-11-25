@@ -113,18 +113,17 @@ def check(scramble: str, moves: list[tuple[str, float]], views: list[dict]) -> d
     seq = sorted(moves, key=lambda m: m[1])
     timeline: list[tuple[float, str]] = []  # (time from which this front face holds, front)
     c = cube
-    seen_cells = lambda s: s[18:27] + s[0:9]  # front face, then top face (as in the views)
-    timeline.append((-1.0, seen_cells(c.s)))
+    timeline.append((-1.0, c.s))
     for m, t in seq:
         c = c.move([m])
-        timeline.append((t, seen_cells(c.s)))
+        timeline.append((t, c.s))
     solved = c.is_solved()
     bad = []
     for v in views:
         mid = (v["t0"] + v["t1"]) / 2
         cells = [f for t, f in timeline if t <= mid][-1]
         wrong = [i for i, (a, b) in enumerate(zip(v["labels"], cells)) if a != "?" and a != b]
-        front = sum(i < 9 for i in wrong)  # the front face is read more reliably than the top
+        front = sum(18 <= i < 27 for i in wrong)  # the face towards the camera is read most reliably
         if front >= 2 or len(wrong) >= 4:
             bad.append({"t0": v["t0"], "t1": v["t1"], "cells": wrong})
     # where the moves stop matching for good: the first of two mismatching views in a row

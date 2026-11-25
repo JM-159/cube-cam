@@ -97,7 +97,7 @@ def test_top_face_is_read_above_the_front():
 def test_check_finds_where_moves_stop_matching():
     scr = "R U"
     c = Cube(SOLVED_COLORS).move(parse(scr))
-    seen = lambda s: s[18:27] + s[0:9]
+    seen = lambda s: s
     after1 = c.move(["U'"])
     views = [
         {"t0": 0.0, "t1": 0.2, "labels": seen(c.s)},

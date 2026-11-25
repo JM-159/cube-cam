@@ -26,6 +26,8 @@ class Observation:
     seen: list[bool]   # a sticker shape was found in that cell (not hidden by a hand)
     top: list[str] | None = None        # the top face, U-face order, when it could be read
     top_seen: list[bool] | None = None
+    # with the sticker model: every face read, by name as the cube is held -> (colours, seen)
+    faces: dict[str, tuple[list[str], list[bool]]] | None = None
 
 
 @dataclass
@@ -58,7 +60,12 @@ def _small_gray(frame: np.ndarray) -> np.ndarray:
     return cv2.GaussianBlur(g, (3, 3), 0).astype(np.int16)
 
 
-def scan_video(path: str, progress: Callable[[float], None] | None = None) -> VideoScan:
+def scan_video(path: str, progress: Callable[[float], None] | None = None, method: str = "auto") -> VideoScan:
+    """``method``: "model" (sticker model, every visible face), "classic" (front + top face
+    from shapes), or "auto" (the model when it has been trained)."""
+    from ..tracking import detect
+
+    use_model = method == "model" or (method == "auto" and detect.available())
     cap = _open(path)
     fps = cap.get(cv2.CAP_PROP_FPS)
     if not (1 <= fps <= 480):
@@ -102,11 +109,21 @@ def scan_video(path: str, progress: Callable[[float], None] | None = None) -> Vi
     want = int(still.sum())
     done = 0
     last: tuple[float, float] | None = None
+    hint = None
     for i in range(n):
         ok, frame = cap.read()
         if not ok:
             break
         if not still[i]:
+            continue
+        if use_model:
+            faces, hint = detect.read_faces(frame, hint)
+            done += 1
+            if progress and done % 10 == 0:
+                progress(0.15 + 0.75 * done / max(1, want))
+            if faces:
+                f = faces.get("F", (["#808080"] * 9, [False] * 9))
+                obs.append(Observation(round(i / fps, 3), f[0], f[1], faces=faces))
             continue
         img = prepare(frame)
         r = read_face(img, guide=False, prefer=last)

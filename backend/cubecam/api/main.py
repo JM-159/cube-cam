@@ -293,7 +293,7 @@ class TimedMoveIn(BaseModel):
 class ViewIn(BaseModel):
     t0: float
     t1: float
-    labels: str = Field(..., min_length=9, max_length=18)
+    labels: str = Field(..., min_length=54, max_length=54)
 
 
 class VideoCheckIn(BaseModel):

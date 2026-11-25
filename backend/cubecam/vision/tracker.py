@@ -24,11 +24,12 @@ from .colors import PROTOTYPES, dist, hex_to_rgb, to_lab
 from .video import Observation
 
 LETTERS = "WYGBRO"
-# facelets the camera can see: the front face (F), then the top face (U)
-FRONT = np.concatenate([np.arange(18, 27), np.arange(0, 9)])
-NCELL = 18
-TOP_WEIGHT = 0.5  # the slanted top face is read less reliably than the front
-CELL_WEIGHT = np.array([1.0] * 9 + [TOP_WEIGHT] * 9)
+# every sticker of the cube as held (54, in facelet order); a view fills in those it saw
+FRONT = np.arange(54)
+NCELL = 54
+TOP_WEIGHT = 0.5  # the slanted top face read by the classic reader is less reliable
+CENTRES = (4, 13, 22, 31, 40, 49)
+_MIRROR = np.array([FACES.index({"R": "L", "L": "R"}.get(f, f)) * 9 + r * 3 + (2 - c) for f in FACES for r in range(3) for c in range(3)])
 MOVE_COST = 0.55
 ROT_COST = 0.4      # per rotation token; z rotations (rare in CFOP) cost more
 Z_COST = 0.8
@@ -44,8 +45,8 @@ REJECT = 45.0  # Lab distance beyond which a cell is not a sticker colour (a han
 class Seen:
     t0: float          # first and last time this view was seen without change
     t1: float
-    cost: np.ndarray   # 18 x 6: how badly each colour letter fits each cell (0 good .. 1 bad)
-    weight: np.ndarray  # 18: how much each cell counts (front face, then top face)
+    cost: np.ndarray   # 54 x 6: how badly each colour letter fits each sticker (0 good .. 1 bad)
+    weight: np.ndarray  # 54: how much each sticker counts (0 = not seen)
     labels: str        # best letter per cell ("?" unknown), for display / merging
     frames: int = 1    # how many frames in a row showed this view
 
@@ -54,10 +55,11 @@ def colour_costs(observations: list[Observation], mirror: bool = False) -> list[
     """Turn raw colours into per-letter costs, with references learnt from the whole video."""
     if not observations:
         return []
-    grey = ["#808080"] * 9
-    rgb = np.array([[hex_to_rgb(h) for h in o.colors + (o.top or grey)] for o in observations], np.float64)  # N x 18 x 3
+    cells = [_cells(o) for o in observations]
+    rgb = np.array([[hex_to_rgb(h) for h in c[0]] for c in cells], np.float64)  # N x 54 x 3
     lab = to_lab(rgb.reshape(-1, 3)).reshape(len(observations), NCELL, 3)
-    seen = np.array([o.seen + (o.top_seen or [False] * 9) for o in observations])
+    seen = np.array([c[1] > 0 for c in cells])
+    cw = np.array([c[1] for c in cells])
     refs = to_lab(np.array([PROTOTYPES[c] for c in LETTERS]))
     pts = lab[seen]
     for _ in range(12):  # k-means from the typical colours, ignoring things that aren't stickers
@@ -69,15 +71,14 @@ def colour_costs(observations: list[Observation], mirror: bool = False) -> list[
             if sel.sum() >= 3:
                 refs[k] = pts[sel].mean(axis=0)
     out: list[Seen] = []
-    for o, L, s in zip(observations, lab, seen):
-        d = dist(L[:, None, :], refs[None, :, :])  # 18 x 6
+    for o, L, wc in zip(observations, lab, cw):
+        d = dist(L[:, None, :], refs[None, :, :])  # 54 x 6
         dmin = d.min(axis=1)
         cost = np.clip((d - dmin[:, None]) / 20.0, 0, 1)
-        w = np.where(s, 1.0, 0.0) * (dmin < REJECT) * CELL_WEIGHT
+        w = wc * (dmin < REJECT)
         labels = "".join(LETTERS[k] if wi > 0 else "?" for k, wi in zip(d.argmin(axis=1), w))
         if mirror:
-            idx = [2, 1, 0, 5, 4, 3, 8, 7, 6, 11, 10, 9, 14, 13, 12, 17, 16, 15]
-            cost, w, labels = cost[idx], w[idx], "".join(labels[i] for i in idx)
+            cost, w, labels = cost[_MIRROR], w[_MIRROR], "".join(labels[i] for i in _MIRROR)
         out.append(Seen(o.t, o.t, cost, w, labels))
     # Merge runs of the same view (a cube at rest seen on several frames).
     merged: list[Seen] = []
@@ -92,6 +93,20 @@ def colour_costs(observations: list[Observation], mirror: bool = False) -> list[
         else:
             merged.append(s)
     return merged
+
+
+def _cells(o: Observation) -> tuple[list[str], np.ndarray]:
+    """All 54 stickers of a view: colours and weights (0 where not seen)."""
+    cols = ["#808080"] * 54
+    w = np.zeros(54)
+    faces = o.faces if o.faces else {"F": (o.colors, o.seen), **({"U": (o.top, o.top_seen)} if o.top else {})}
+    for name, (c9, s9) in faces.items():
+        base = FACES.index(name) * 9
+        weight = TOP_WEIGHT if (not o.faces and name == "U") else 1.0
+        for k in range(9):
+            cols[base + k] = c9[k]
+            w[base + k] = weight if s9[k] else 0.0
+    return cols, w
 
 
 def _same(a: str, b: str) -> bool:
@@ -182,17 +197,17 @@ def _front_table(max_depth: int):
 
 
 def _expand(node: Node, s: Seen, seqs, P, lengths, rots, R, RC, per_parent: int, max_depth: int, centres: bool = True) -> list[Node]:
-    front_c, top_c = centres and s.weight[4] > 0, centres and s.weight[13] > 0  # centres seen (front, top)
+    seen_c = [c for c in CENTRES if centres and s.weight[c] > 0]  # centres seen
     out: list[tuple[float, int, int]] = []
     Pf, idx_sub, lens = _front_table(max_depth)
     rows = np.arange(NCELL)[None, :]
-    wcost = s.cost * s.weight[:, None]  # 18 x 6
+    wcost = s.cost * s.weight[:, None]  # 54 x 6
     for ri, rot in enumerate(rots):
         st = node.state[R[ri]]
-        fits = (not front_c or s.cost[4, st[22]] <= 0.5) and (not top_c or s.cost[13, st[4]] <= 0.5)
-        if not fits or (ri and not (front_c or top_c)):
+        fits = all(s.cost[c, st[c]] <= 0.5 for c in seen_c)
+        if not fits or (ri and not seen_c):
             continue  # a rotation only when a centre shows the cube was turned
-        front = st[Pf]  # K x 18
+        front = st[Pf]  # K x 54
         c = np.minimum(wcost[rows, front].sum(axis=1), VIEW_CAP)
         c = c + MOVE_COST * lens + RC[ri]
         top = np.argpartition(c, min(per_parent, len(c) - 1))[:per_parent]
