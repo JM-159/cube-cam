@@ -76,7 +76,32 @@ class Label:
     turning: bool = False  # a layer is part-way through a turn
 
 
+_BG_DIR = __import__("os").path.join(__import__("os").path.dirname(__file__), "..", "..", "data", "backgrounds")
+_BG: list[np.ndarray] | None = None
+
+
+def _real_background(rng: np.random.Generator, size: int) -> np.ndarray | None:
+    """A random piece of a real room picture (data/backgrounds/*.jpg), if there are any."""
+    global _BG
+    if _BG is None:
+        import glob
+
+        _BG = [im for im in (cv2.imread(f) for f in glob.glob(_BG_DIR + "/*.jpg")) if im is not None]
+    if not _BG:
+        return None
+    im = _BG[int(rng.integers(0, len(_BG)))]
+    h, w = im.shape[:2]
+    s = int(rng.uniform(0.3, 1.0) * min(h, w))
+    y, x = int(rng.integers(0, h - s + 1)), int(rng.integers(0, w - s + 1))
+    crop = cv2.resize(im[y : y + s, x : x + s], (size, size)).astype(np.float32)
+    return crop[:, ::-1].copy() if rng.random() < 0.5 else crop
+
+
 def _background(rng: np.random.Generator, size: int) -> np.ndarray:
+    if rng.random() < 0.4:
+        real = _real_background(rng, size)
+        if real is not None:
+            return real
     h = w = size
     kind = rng.integers(0, 3)
     base = rng.uniform(20, 235, 3)
@@ -99,17 +124,43 @@ def _background(rng: np.random.Generator, size: int) -> np.ndarray:
     if kind == 2:  # texture
         noise = cv2.resize(rng.uniform(-40, 40, (size // 16, size // 16, 3)).astype(np.float32), (w, h), interpolation=cv2.INTER_CUBIC)
         img += noise
+    # things in real rooms that look a bit like stickers but aren't
+    if rng.random() < 0.5:  # vents, grilles, keyboards: grids of small squares
+        for _ in range(int(rng.integers(1, 3))):
+            cell = rng.uniform(4, 18)
+            nx, ny = int(rng.integers(3, 9)), int(rng.integers(2, 7))
+            x0, y0 = rng.uniform(-20, size - 20, 2)
+            dark = rng.random() < 0.5
+            bg = rng.uniform(150, 250) if dark else rng.uniform(10, 60)
+            fg = rng.uniform(10, 70, 3) if dark else rng.uniform(120, 250, 3)
+            cv2.rectangle(img, (int(x0), int(y0)), (int(x0 + nx * cell), int(y0 + ny * cell)), (bg, bg, bg), -1)
+            for i in range(nx):
+                for j in range(ny):
+                    a = (int(x0 + i * cell + cell * 0.15), int(y0 + j * cell + cell * 0.15))
+                    b = (int(x0 + (i + 1) * cell - cell * 0.15), int(y0 + (j + 1) * cell - cell * 0.15))
+                    cv2.rectangle(img, a, b, fg.tolist(), -1)
+    if rng.random() < 0.35:  # a bright window, washed out
+        x0 = rng.uniform(-size / 2, size)
+        cv2.rectangle(img, (int(x0), int(rng.uniform(-size, 0))), (int(x0 + rng.uniform(size / 4, size)), int(rng.uniform(size / 2, size * 1.5))), (250, 250, 250), -1)
+        for k in range(int(rng.integers(0, 6))):  # curtain folds
+            xx0 = int(x0 + rng.uniform(0, size / 2))
+            cv2.line(img, (xx0, 0), (xx0 + int(rng.uniform(-20, 20)), size), (rng.uniform(170, 230),) * 3, int(rng.integers(2, 10)))
+    if rng.random() < 0.4:  # a person behind: a big skin-coloured area
+        skin = np.array([rng.uniform(70, 150), rng.uniform(100, 175), rng.uniform(150, 235)])
+        c = (int(rng.uniform(0, size)), int(rng.uniform(size * 0.4, size * 1.3)))
+        cv2.ellipse(img, c, (int(rng.uniform(size / 3, size)), int(rng.uniform(size / 3, size))), 0, 0, 360, skin.tolist(), -1)
+        cv2.circle(img, (c[0] + int(rng.uniform(-30, 30)), c[1] - int(rng.uniform(size * 0.5, size))), int(rng.uniform(size / 8, size / 4)), (skin * 0.9).tolist(), -1)
     return img
 
 
 def _hands(rng, img, ids, centre, scale):
     """Finger-like shapes over the cube's edges; marks covered pixels in ``ids`` as -1."""
-    n = int(rng.choice([0, 1, 2, 2, 2]))
+    n = int(rng.choice([0, 1, 2, 2, 2, 2]))
     skin = np.array([rng.uniform(70, 150), rng.uniform(100, 175), rng.uniform(150, 235)])  # BGR
     mask = np.zeros(ids.shape, np.uint8)
     for _ in range(n):
         ang = rng.uniform(0, 2 * math.pi)
-        palm = centre + np.array([math.cos(ang), math.sin(ang)]) * scale * rng.uniform(0.9, 1.5)
+        palm = centre + np.array([math.cos(ang), math.sin(ang)]) * scale * rng.uniform(0.7, 1.4)
         cv2.ellipse(mask, tuple(int(v) for v in palm), (int(scale * 0.6), int(scale * 0.9)), math.degrees(ang) + 90, 0, 360, 255, -1)
         for _ in range(int(rng.integers(1, 5))):
             a2 = ang + math.pi + rng.uniform(-0.9, 0.9)
@@ -142,7 +193,7 @@ def render(rng: np.random.Generator, size: int = 256) -> tuple[np.ndarray, Label
     # pose and camera (x right, y down, z forward)
     R = random_rotation(rng)
     f = size * rng.uniform(0.9, 1.8)
-    target = size * rng.uniform(0.12, 0.8)
+    target = size * (rng.uniform(0.06, 0.2) if rng.random() < 0.3 else rng.uniform(0.15, 0.8))
     z = f * 3.4 / target
     cx, cy = size / 2, size / 2
     px, py = rng.uniform(0.15, 0.85, 2) * size
@@ -201,7 +252,11 @@ def render(rng: np.random.Generator, size: int = 256) -> tuple[np.ndarray, Label
     _hands(rng, img, ids, centre, scale)
 
     # camera effects
-    img *= rng.uniform(0.85, 1.15, 3)[None, None, :] * rng.uniform(0.6, 1.3)
+    cast = rng.uniform(0.85, 1.15, 3)
+    if rng.random() < 0.3:  # phone white balance gone cool or warm, washed-out contrast
+        cast = np.array([rng.uniform(1.0, 1.3), 1.0, rng.uniform(0.75, 1.0)])[:: 1 if rng.random() < 0.6 else -1]
+        img = img * rng.uniform(0.6, 0.9) + rng.uniform(30, 80)
+    img *= cast[None, None, :] * rng.uniform(0.6, 1.3)
     img += rng.normal(0, rng.uniform(1, 7), img.shape)
     img = np.clip(img, 0, 255).astype(np.uint8)
     if rng.random() < 0.4:

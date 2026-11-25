@@ -87,19 +87,59 @@ def _square(frame: np.ndarray, cx: float, cy: float, side: float) -> tuple[np.nd
     return cv2.resize(crop, (SIZE, SIZE), interpolation=cv2.INTER_AREA if scale < 1 else cv2.INTER_LINEAR), x0, y0, scale
 
 
+def _locate(frame: np.ndarray, long_side: int = 640):
+    """Find the cube in the whole frame: run the model on the frame at a size where a small
+    cube is still visible, group the hits by position, and keep the group with the most,
+    surest and most colourful hits (vent grilles and keyboards are grey).  -> (cx, cy, side)."""
+    h, w = frame.shape[:2]
+    s = long_side / max(h, w)
+    W, H = int(round(w * s / 32)) * 32, int(round(h * s / 32)) * 32
+    img = cv2.resize(frame, (W, H), interpolation=cv2.INTER_AREA)
+    xy, n, sc = _run(img, thr=0.3)
+    if len(xy) < 3:
+        return None
+    d = np.linalg.norm(xy[:, None] - xy[None], axis=2)
+    nn = np.sort(d + np.eye(len(xy)) * 1e9, axis=1)[:, 0]
+    link = 2.5 * float(np.median(nn))
+    group = -np.ones(len(xy), int)
+    g = 0
+    for i in range(len(xy)):
+        if group[i] >= 0:
+            continue
+        stack = [i]
+        group[i] = g
+        while stack:
+            j = stack.pop()
+            for k in np.nonzero((d[j] < link) & (group < 0))[0]:
+                group[k] = g
+                stack.append(k)
+        g += 1
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    best = None
+    for k in range(g):
+        sel = group == k
+        if sel.sum() < 3:
+            continue
+        pts = xy[sel]
+        sat = np.mean([hsv[min(H - 1, int(y)), min(W - 1, int(x)), 1] for x, y in pts]) / 255
+        score = sel.sum() * float(sc[sel].mean()) * (0.3 + sat)
+        if best is None or score > best[0]:
+            best = (score, pts)
+    if best is None:
+        return None
+    pts = best[1] / s
+    lo, hi = pts.min(axis=0), pts.max(axis=0)
+    return ((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, max(hi - lo) * 1.9 + 24)
+
+
 def find_stickers(frame: np.ndarray, hint: tuple[float, float, float] | None = None):
     """Sticker middles (frame pixels), face directions and scores.  ``hint``: (cx, cy, side) of
     the cube in the last frame, to skip the whole-frame pass.  Also returns the new hint."""
     h, w = frame.shape[:2]
     if hint is None:
-        side = max(h, w)
-        img, x0, y0, sc = _square(frame, w / 2, h / 2, side)
-        xy, n, s = _run(img)
-        if len(xy) < 3:
+        hint = _locate(frame)
+        if hint is None:
             return np.zeros((0, 2)), np.zeros((0, 3)), np.zeros(0), None
-        xy = xy / sc + [x0, y0]
-        lo, hi = xy.min(axis=0), xy.max(axis=0)
-        hint = ((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, max(hi - lo) * 1.9 + 24)
     cx, cy, side = hint
     side = max(48.0, min(side, 1.5 * max(h, w)))
     img, x0, y0, sc = _square(frame, cx, cy, side)
@@ -112,15 +152,16 @@ def find_stickers(frame: np.ndarray, hint: tuple[float, float, float] | None = N
     return xy, n, s, new_hint
 
 
-def read_faces(frame: np.ndarray, hint=None):
-    """Returns ({face: (9 colours '#rrggbb', 9 seen flags)}, new hint)."""
+def read_faces(frame: np.ndarray, hint=None, with_rotation: bool = False):
+    """Returns ({face: (9 colours '#rrggbb', 9 seen flags)}, new hint), plus the cube's
+    rotation (3 x 3, held cube -> camera) when ``with_rotation``."""
     from ..vision.faces import _hex, _sample
 
     xy, n, s, hint = find_stickers(frame, hint)
     if len(xy) < 3:
-        return {}, None
+        return ({}, None, None) if with_rotation else ({}, None)
     h, w = frame.shape[:2]
-    faces, _ = assemble(xy, n, s, size=(w, h))
+    faces, rot = assemble(xy, n, s, size=(w, h))
     out = {}
     for name, fs in faces.items():
         cols, seen = [], []
@@ -133,4 +174,4 @@ def read_faces(frame: np.ndarray, hint=None):
                 cols.append("#808080")
                 seen.append(False)
         out[name] = (cols, seen)
-    return out, hint
+    return (out, hint, rot) if with_rotation else (out, hint)

@@ -34,6 +34,8 @@ MOVE_COST = 0.55
 ROT_COST = 0.4      # per rotation token; z rotations (rare in CFOP) cost more
 Z_COST = 0.8
 VIEW_CAP = 3.0      # one view can't cost more than this: a misread view shouldn't force moves
+PRESOLVE = 2.0  # seconds at the start when the cube is still the scrambled one (inspection)
+MIN_FRAMES = 1  # views must repeat on this many frames in a row to count
 REJECT = 45.0  # Lab distance beyond which a cell is not a sticker colour (a hand, a shadow)
 
 
@@ -51,8 +53,43 @@ class Seen:
     frames: int = 1    # how many frames in a row showed this view
 
 
-def colour_costs(observations: list[Observation], mirror: bool = False) -> list[Seen]:
-    """Turn raw colours into per-letter costs, with references learnt from the whole video."""
+def _calibrate(lab: np.ndarray, seen: np.ndarray, refs: np.ndarray, start: str, mirror: bool, times: list[float]) -> np.ndarray:
+    """Learn the cube's colours in this video's light from the moments before the solve: the
+    scrambled cube is known, so once we see which way it is held, every sticker seen then has
+    a known colour.  Red and orange are treated as one while finding the hold, since that is
+    exactly the pair the light confuses."""
+    _, R, _ = _rotations()
+    st = np.array([LETTERS.index(c) for c in start])
+    held = st[R]  # 24 x 54: the start as seen in each hold
+    same = np.arange(6)
+    same[LETTERS.index("O")] = LETTERS.index("R")
+    samples: list[list[np.ndarray]] = [[] for _ in range(6)]
+    t_end = times[0] + 2.5
+    for L, s_, t in zip(lab, seen, times):
+        if t > t_end:
+            break
+        if mirror:
+            L, s_ = L[_MIRROR], s_[_MIRROR]
+        cells = np.nonzero(s_)[0]
+        if len(cells) < 5:
+            continue
+        guess = dist(L[cells][:, None, :], refs[None, :, :]).argmin(axis=1)
+        score = (same[held[:, cells]] == same[guess][None, :]).mean(axis=1)
+        h = int(score.argmax())
+        if score[h] < 0.8 or (score >= score[h] - 1e-9).sum() > 1:
+            continue  # not sure how it's held
+        for c, letter in zip(cells, held[h, cells]):
+            samples[letter].append(L[c])
+    out = refs.copy()
+    for k in range(6):
+        if len(samples[k]) >= 3:
+            out[k] = np.median(np.array(samples[k]), axis=0)
+    return out
+
+
+def colour_costs(observations: list[Observation], mirror: bool = False, start: str | None = None, merge: bool = True) -> list[Seen]:
+    """Turn raw colours into per-letter costs, with references learnt from the whole video
+    (and, given the scrambled cube ``start``, from the moments before the solve)."""
     if not observations:
         return []
     cells = [_cells(o) for o in observations]
@@ -70,6 +107,8 @@ def colour_costs(observations: list[Observation], mirror: bool = False) -> list[
             sel = ok & (a == k)
             if sel.sum() >= 3:
                 refs[k] = pts[sel].mean(axis=0)
+    if start:
+        refs = _calibrate(lab, seen, refs, start, mirror, [o.t for o in observations])
     out: list[Seen] = []
     for o, L, wc in zip(observations, lab, cw):
         d = dist(L[:, None, :], refs[None, :, :])  # 54 x 6
@@ -80,7 +119,11 @@ def colour_costs(observations: list[Observation], mirror: bool = False) -> list[
         if mirror:
             cost, w, labels = cost[_MIRROR], w[_MIRROR], "".join(labels[i] for i in _MIRROR)
         out.append(Seen(o.t, o.t, cost, w, labels))
-    # Merge runs of the same view (a cube at rest seen on several frames).
+    return _merge(out) if merge else out
+
+
+def _merge(out: list[Seen]) -> list[Seen]:
+    """Merge runs of the same view (a cube at rest seen on several frames)."""
     merged: list[Seen] = []
     for s in out:
         if merged and _same(merged[-1].labels, s.labels):
@@ -92,6 +135,8 @@ def colour_costs(observations: list[Observation], mirror: bool = False) -> list[
             m.frames += 1
         else:
             merged.append(s)
+    if MIN_FRAMES > 1 and sum(m.frames >= MIN_FRAMES for m in merged) >= 10:
+        merged = [m for m in merged if m.frames >= MIN_FRAMES]
     return merged
 
 
@@ -224,9 +269,11 @@ def _expand(node: Node, s: Seen, seqs, P, lengths, rots, R, RC, per_parent: int,
     return children
 
 
-def _run(start: str, views: list[Seen], beam: int = 20, per_parent: int = 6) -> tuple[Node, bool]:
+def _run(start: str, views: list[Seen], beam: int = 20, per_parent: int = 6, rotations: bool = True) -> tuple[Node, bool]:
     seqs, P, lengths = _sequences()
     rots, R, RC = _rotations()
+    if not rotations:  # views already in the cube's own frame: no turning of the whole cube
+        rots, R, RC = rots[:1], R[:1], RC[:1]
     st = np.array([LETTERS.index(c) for c in start], np.int8)
     nodes = [Node(None, st, 0.0, "", (), 0.0, 0.0, 1.0)]
     last_t = 0.0
@@ -316,8 +363,106 @@ def track(start: str, observations: list[Observation]) -> Track:
     if not observations:
         return Track([], False, 0.0, False, 0)
     # A selfie camera can save the picture mirrored: decide from the first part of the video.
-    trial = {m: _run(start, colour_costs(observations, m)[:15], beam=10)[0].cost for m in (False, True)}
+    trial = {m: _run(start, colour_costs(observations, m, start)[:15], beam=10)[0].cost for m in (False, True)}
     mirror = trial[True] < trial[False]
-    views = colour_costs(observations, mirror)
+    views = colour_costs(observations, mirror, start)
     node, solved = _run(start, views)
     return Track(tidy(_history(node)), solved, round(node.cost, 2), mirror, len(views))
+
+
+# ---------------------------------------------------------------------------------------
+# following the cube's orientation (sticker model): track in the cube's own frame
+
+
+def _follow(views: list[Seen], rotations: list, start: str) -> list[int]:
+    """For each view, which of the 24 ways the cube is held (index into _rotations()).
+
+    The model gives the cube's orientation every frame but can't tell its faces apart (a cube
+    looks the same turned a quarter), so the faces are named by keeping each one pointing
+    where it pointed a moment ago, checked against the centre colours seen, which never move.
+    The first views are matched against the known scrambled cube instead."""
+    from ..tracking.faces3d import CANON
+
+    rots, R, _ = _rotations()
+    st = np.array([LETTERS.index(c) for c in start])
+    centre_of = {FACES[k]: k * 9 + 4 for k in range(6)}
+    canon = np.array([CANON[f] for f in FACES])  # 6 x 3, held face directions in camera terms
+    # for each hold, which held face shows each cube face: cube face c at held face H[ri, c]
+    H = np.zeros((len(R), 6), int)
+    for ri in range(len(R)):
+        for hk in range(6):
+            H[ri, R[ri][hk * 9 + 4] // 9] = hk
+    out: list[int] = []
+    prev_dir = None
+    prev_t = None
+    for v, rot in zip(views, rotations):
+        cost = np.zeros(len(R))
+        for ri in range(len(R)):
+            # centres: the held face's centre must look like the cube face's own centre colour
+            for hk in range(6):
+                ci = hk * 9 + 4
+                if v.weight[ci] > 0:
+                    cost[ri] += 1.5 * v.cost[ci, st[R[ri][ci]]]
+            if prev_dir is None or rot is None or v.t0 < views[0].t0 + PRESOLVE:
+                # before the solve the cube is the scrambled one: compare everything seen with it
+                seen = v.weight > 0
+                cost[ri] += 0.5 * float((v.cost[np.arange(54), st[R[ri]]] * seen).sum())
+        if rot is not None and prev_dir is not None:
+            dirs = (np.asarray(rot) @ canon.T).T  # held face directions now
+            gap = max(0.0, v.t0 - prev_t)
+            wgt = 4.0 / (1.0 + gap / 0.25)
+            for ri in range(len(R)):
+                now = dirs[H[ri]]  # cube face directions now under this hold
+                cost[ri] += wgt * float((1 - (now * prev_dir).sum(axis=1)).sum())
+        ri = int(cost.argmin())
+        out.append(ri)
+        if rot is not None:
+            prev_dir = (np.asarray(rot) @ canon.T).T[H[ri]]
+            prev_t = v.t1
+    return out
+
+
+def _to_cube(v: Seen, perm: np.ndarray) -> Seen:
+    """A view of the held cube rewritten in the cube's own frame."""
+    cost = np.zeros_like(v.cost)
+    w = np.zeros_like(v.weight)
+    lab = ["?"] * 54
+    cost[perm] = v.cost
+    w[perm] = v.weight
+    for i, j in enumerate(perm):
+        lab[j] = v.labels[i]
+    return Seen(v.t0, v.t1, cost, w, "".join(lab), v.frames)
+
+
+def track_followed(start: str, observations: list[Observation]) -> tuple[Track, list[tuple[float, int]]]:
+    """Track a hand-held video: name faces by following the cube's orientation, then search
+    for face turns in the cube's own frame (no whole-cube rotations needed), and finally write
+    the turns as the person held the cube.  Returns the track and the hold over time."""
+    from ..cube.notation import fmt, invert, parse
+    from ..cube.rotations import conjugate
+
+    rots, R, _ = _rotations()
+    held = colour_costs(observations, False, start, merge=False)
+    rotations = [o.rotation for o in observations]
+    holds = _follow(held, rotations, start)
+    cube_views = _merge([_to_cube(v, R[ri]) for v, ri in zip(held, holds)])
+    node, solved = _run(start, cube_views, rotations=False)
+    turns = tidy(_history(node))
+    times = [v.t0 for v in held]
+
+    def hold_at(t: float) -> int:
+        k = int(np.searchsorted(times, t, side="right")) - 1
+        window = holds[max(0, k - 8) : k + 1] or holds[:1]
+        return max(set(window), key=window.count)  # the usual hold just before this moment
+
+    out: list[TrackedMove] = []
+    cur = 0  # as scrambled
+    for m in turns:
+        h = hold_at(m.t)
+        if h != cur:
+            step = combine_rotations(fmt(invert(parse(rots[cur]))) if rots[cur] else "", rots[h])
+            for tok in step.split():
+                out.append(TrackedMove(tok, m.t, m.confidence))
+            cur = h
+        out.append(TrackedMove(conjugate([m.move], rots[cur])[0] if rots[cur] else m.move, m.t, m.confidence))
+    return Track(tidy(out), solved, round(node.cost, 2), False, len(cube_views)), list(zip(times, holds))

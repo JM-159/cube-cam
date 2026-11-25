@@ -38,16 +38,88 @@ def targets(lab) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         sig = max(0.8, r / STRIDE / 2.5)
         g = np.exp(-((xx - cx) ** 2 + (yy - cy) ** 2) / (2 * sig * sig))
         heat = np.maximum(heat, g)
+        ix, iy = int(round(cx)), int(round(cy))
+        if 0 <= ix < OUT and 0 <= iy < OUT:
+            heat[iy, ix] = 1.0  # the sticker's own cell is exactly 1: that is what counts as "here"
         disc = ((xx - cx) ** 2 + (yy - cy) ** 2) <= max(1.0, 0.6 * r / STRIDE) ** 2
         nmap[:, disc] = n[:, None]
         nmask[disc] = 1.0
     return heat, nmap, nmask
 
 
-def sample(seed: int):
-    img, lab = render(np.random.default_rng(seed), SIZE)
+_REAL = None
+
+
+def _real():
+    """Labels made from real videos (pseudo.py), if any."""
+    global _REAL
+    if _REAL is None:
+        path = os.path.join(os.path.dirname(__file__), "..", "..", "data", "pseudo", "labels.npz")
+        _REAL = dict(np.load(path, allow_pickle=True)) if os.path.exists(path) else {}
+    return _REAL
+
+
+def real_sample(rng: np.random.Generator):
+    """A real labelled frame, randomly zoomed, moved, flipped and recoloured."""
+    import cv2
+
+    from .synth import Label
+
+    d = _real()
+    i = int(rng.integers(0, len(d["crops"])))
+    img, P, N, box = d["crops"][i], np.asarray(d["pts"][i], float), np.asarray(d["nrms"][i], float), d["boxes"][i].astype(float)
+    s = rng.uniform(0.7, 1.4)
+    a = rng.uniform(-0.3, 0.3)
+    c = SIZE / 2
+    M = cv2.getRotationMatrix2D((c, c), np.degrees(a), s)
+    M[:, 2] += rng.uniform(-30, 30, 2)
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    skin = ((hsv[..., 0] <= 20) | (hsv[..., 0] >= 170)) & (hsv[..., 1] >= 30) & (hsv[..., 1] <= 175) & (hsv[..., 2] > 70)
+    skin = cv2.erode(skin.astype(np.uint8), np.ones((5, 5), np.uint8))  # fingers, not the edge of an orange sticker
+    img = cv2.warpAffine(img, M, (SIZE, SIZE), borderMode=cv2.BORDER_REFLECT)
+    skin = cv2.warpAffine(skin, M, (SIZE, SIZE), flags=cv2.INTER_NEAREST)
+    P = P @ M[:, :2].T + M[:, 2]
+    ca, sa = np.cos(-a), np.sin(-a)  # rotating the picture turns the face directions about the view axis
+    N = N @ np.array([[ca, -sa, 0], [sa, ca, 0], [0, 0, 1]]).T
+    corners = np.array([[box[0], box[1]], [box[2], box[1]], [box[2], box[3]], [box[0], box[3]]]) @ M[:, :2].T + M[:, 2]
+    box = np.array([*corners.min(axis=0), *corners.max(axis=0)])
+    if rng.random() < 0.5:
+        img = img[:, ::-1].copy()
+        skin = skin[:, ::-1].copy()
+        P[:, 0] = SIZE - 1 - P[:, 0]
+        N[:, 0] = -N[:, 0]
+        box = np.array([SIZE - 1 - box[2], box[1], SIZE - 1 - box[0], box[3]])
+    img = np.clip(img.astype(np.float32) * rng.uniform(0.75, 1.25, 3) + rng.uniform(-25, 25), 0, 255).astype(np.uint8)
+    if rng.random() < 0.3:
+        img = cv2.GaussianBlur(img, (3, 3), 0)
+    keep = (P[:, 0] >= 0) & (P[:, 0] < SIZE) & (P[:, 1] >= 0) & (P[:, 1] < SIZE)
+    P, N = P[keep], N[keep]
+    if len(P) > 1:
+        dd = np.linalg.norm(P[:, None] - P[None], axis=2) + np.eye(len(P)) * 1e9
+        r = 0.4 * float(np.median(dd.min(axis=1)))
+    else:
+        r = 6.0
+    lab = Label(P, N, np.full(len(P), r), "?" * len(P), np.zeros(len(P), int))
     heat, nmap, nmask = targets(lab)
-    return img, heat, nmap, nmask
+    care = np.ones((OUT, OUT), np.float32)  # inside the cube's area, unlabelled spots aren't "no sticker"
+    x0, y0, x1, y1 = (box / STRIDE).round().astype(int)
+    care[max(0, y0) : max(0, y1 + 1), max(0, x0) : max(0, x1 + 1)] = 0.0
+    # ...but fingers over the cube are certainly not stickers
+    small = cv2.resize(skin, (OUT, OUT), interpolation=cv2.INTER_AREA) > 0
+    care[small & (heat < 0.3)] = 1.0
+    return img, heat, nmap, nmask, care
+
+
+REAL_SHARE = 0.5
+
+
+def sample(seed: int):
+    rng = np.random.default_rng(seed)
+    if _real() and rng.random() < REAL_SHARE:
+        return real_sample(rng)
+    img, lab = render(rng, SIZE)
+    heat, nmap, nmask = targets(lab)
+    return img, heat, nmap, nmask, np.ones((OUT, OUT), np.float32)
 
 
 class Stream(IterableDataset):
@@ -71,22 +143,23 @@ class Fixed(Dataset):
         return self.n
 
     def __getitem__(self, i):
-        return sample(self.seed + i)
+        return sample(self.seed + i)[:4]
 
 
 def collate(batch):
-    imgs, heat, nmap, nmask = zip(*batch)
-    return to_input(np.stack(imgs)), torch.from_numpy(np.stack(heat)), torch.from_numpy(np.stack(nmap)), torch.from_numpy(np.stack(nmask))
+    imgs, heat, nmap, nmask, care = zip(*batch)
+    return (to_input(np.stack(imgs)), torch.from_numpy(np.stack(heat)), torch.from_numpy(np.stack(nmap)),
+            torch.from_numpy(np.stack(nmask)), torch.from_numpy(np.stack(care)))
 
 
-def loss_fn(out, heat, nmap, nmask):
+def loss_fn(out, heat, nmap, nmask, care=None):
     logit = out[:, 0]
     p = torch.sigmoid(logit).clamp(1e-4, 1 - 1e-4)
     pos = heat.ge(0.99).float()
     neg_w = (1 - heat) ** 4
     # CenterNet-style focal loss on the heatmap
     lp = -(torch.log(p) * (1 - p) ** 2 * pos).sum()
-    ln = -(torch.log(1 - p) * p ** 2 * neg_w * (1 - pos)).sum()
+    ln = -(torch.log(1 - p) * p ** 2 * neg_w * (1 - pos) * (care if care is not None else 1.0)).sum()
     npos = pos.sum().clamp(min=1)
     l_heat = (lp + ln) / npos
     n = F.normalize(out[:, 1:4], dim=1)
@@ -170,10 +243,10 @@ def main() -> None:
     it = iter(loader)
     best = -1.0
     for step in range(1, args.steps + 1):
-        x, heat, nmap, nmask = (v.to(device, non_blocking=True) for v in next(it))
+        x, heat, nmap, nmask, care = (v.to(device, non_blocking=True) for v in next(it))
         with torch.autocast(device_type=device, dtype=torch.float16, enabled=device == "cuda"):
             out = model(x)
-        loss, lh, ln = loss_fn(out.float(), heat, nmap, nmask)
+        loss, lh, ln = loss_fn(out.float(), heat, nmap, nmask, care)
         opt.zero_grad(set_to_none=True)
         scaler.scale(loss).backward()
         scaler.step(opt)
