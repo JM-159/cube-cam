@@ -29,6 +29,7 @@ class Observation:
     # with the sticker model: every face read, by name as the cube is held -> (colours, seen)
     faces: dict[str, tuple[list[str], list[bool]]] | None = None
     rotation: list[list[float]] | None = None  # the cube's orientation (held cube -> camera), 3 x 3
+    odd: int = 0  # stickers pointing between face directions (a layer mid-turn)
 
 
 @dataclass
@@ -118,13 +119,13 @@ def scan_video(path: str, progress: Callable[[float], None] | None = None, metho
         if not still[i]:
             continue
         if use_model:
-            faces, hint, rot = detect.read_faces(frame, hint, with_rotation=True)
+            faces, hint, rot, odd = detect.read_faces(frame, hint, with_rotation=True)
             done += 1
             if progress and done % 10 == 0:
                 progress(0.15 + 0.75 * done / max(1, want))
             if faces:
                 f = faces.get("F", (["#808080"] * 9, [False] * 9))
-                obs.append(Observation(round(i / fps, 3), f[0], f[1], faces=faces, rotation=None if rot is None else rot.round(4).tolist()))
+                obs.append(Observation(round(i / fps, 3), f[0], f[1], faces=faces, rotation=None if rot is None else rot.round(4).tolist(), odd=odd))
             continue
         img = prepare(frame)
         r = read_face(img, guide=False, prefer=last)

@@ -152,6 +152,14 @@ def find_stickers(frame: np.ndarray, hint: tuple[float, float, float] | None = N
     return xy, n, s, new_hint
 
 
+def _skin(rgb: tuple[int, int, int]) -> bool:
+    """A finger rather than a sticker: reddish-brown and only moderately saturated (red and
+    orange stickers are vivid)."""
+    hsv = cv2.cvtColor(np.uint8([[rgb[::-1]]]), cv2.COLOR_BGR2HSV)[0, 0]
+    h, s, v = int(hsv[0]), int(hsv[1]), int(hsv[2])
+    return (h <= 22 or h >= 170) and 35 <= s <= 165 and v >= 60
+
+
 def read_faces(frame: np.ndarray, hint=None, with_rotation: bool = False):
     """Returns ({face: (9 colours '#rrggbb', 9 seen flags)}, new hint), plus the cube's
     rotation (3 x 3, held cube -> camera) when ``with_rotation``."""
@@ -159,7 +167,7 @@ def read_faces(frame: np.ndarray, hint=None, with_rotation: bool = False):
 
     xy, n, s, hint = find_stickers(frame, hint)
     if len(xy) < 3:
-        return ({}, None, None) if with_rotation else ({}, None)
+        return ({}, None, None, 0) if with_rotation else ({}, None)
     h, w = frame.shape[:2]
     faces, rot = assemble(xy, n, s, size=(w, h))
     out = {}
@@ -169,9 +177,20 @@ def read_faces(frame: np.ndarray, hint=None, with_rotation: bool = False):
             if fs.seen[k]:
                 rgb, glare = _sample(frame, float(fs.xy[k, 0]), float(fs.xy[k, 1]), max(1.0, 0.22 * fs.pitch))
                 cols.append(_hex(rgb))
-                seen.append(glare < 0.3)
+                seen.append(glare < 0.3 and not _skin(rgb))
             else:
                 cols.append("#808080")
                 seen.append(False)
         out[name] = (cols, seen)
-    return (out, hint, rot) if with_rotation else (out, hint)
+    if with_rotation:
+        # Stickers pointing between the cube's six face directions belong to a layer caught
+        # part-way through a turn: count them, so such frames can be skipped.
+        odd = 0
+        if rot is not None and len(n):
+            from .faces3d import CANON
+
+            axes = np.array([rot @ v for v in CANON.values()])
+            nn = n / np.linalg.norm(n, axis=1, keepdims=True)
+            odd = int((np.max(nn @ axes.T, axis=1) < np.cos(np.radians(25))).sum())
+        return out, hint, rot, odd
+    return out, hint

@@ -19,7 +19,6 @@ import numpy as np
 from ..cube.model import FACES, Cube
 from .tracker import (
     LETTERS,
-    MOVE_COST,
     NCELL,
     Seen,
     Track,
@@ -37,7 +36,12 @@ from .video import Observation
 
 HOLD_CHOICES = 3     # holds tried per view and history (by continuity, and again by fit)
 TURN_WEIGHT = 4.0    # cost of the cube's faces suddenly pointing elsewhere (per face, 1 - cos)
-TURN_CAP = 1.5       # ...but at most this: the measured orientation can be wrong too
+TURN_CAP = 0.4      # ...but at most this: holds are cheap (they never change the cube itself)
+MOVE_COST = 1.0      # one face turn
+VIEW_CAP = 3.0       # one reading can't cost more than this
+BEAM = 60            # histories kept after each view
+SMALL_VIEW = 4.0     # readings of n stickers count n / (n + this)
+MAX_ODD = 99         # skip readings with this many stickers pointing between face directions
 
 
 @dataclass
@@ -63,9 +67,10 @@ def _hold_faces() -> np.ndarray:
     return H
 
 
-def _search(start: str, views: list[Seen], mats: list, beam: int = 20, per_parent: int = 6) -> tuple[FNode, bool]:
+def _search(start: str, views: list[Seen], mats: list, beam: int | None = None, per_parent: int = 6) -> tuple[FNode, bool]:
     from ..tracking.faces3d import CANON
 
+    beam = beam or BEAM
     seqs, P, _ = _sequences()
     _, R, _ = _rotations()
     H = _hold_faces()
@@ -99,7 +104,7 @@ def _search(start: str, views: list[Seen], mats: list, beam: int = 20, per_paren
                 ccost = np.zeros_like(s.cost)
                 ccost[R[ri]] = s.cost * s.weight[:, None]  # the reading in the cube's own frame
                 Pf, idx_sub, lens = _front_table(3)
-                c = np.minimum(ccost[rows, n.state[Pf]].sum(axis=1), _T.VIEW_CAP) + _T.MOVE_COST * lens + hc[ri]
+                c = np.minimum(ccost[rows, n.state[Pf]].sum(axis=1), VIEW_CAP) + MOVE_COST * lens + hc[ri]
                 top = np.argpartition(c, min(per_parent, len(c) - 1))[:per_parent]
                 for k in top:
                     outs.append((float(c[k]), int(ri), int(idx_sub[k])))
@@ -109,7 +114,7 @@ def _search(start: str, views: list[Seen], mats: list, beam: int = 20, per_paren
                 if resid <= 1.5:
                     continue
                 Pf, idx_sub, lens = _front_table(4)
-                c = np.minimum(ccost[rows, n.state[Pf]].sum(axis=1), _T.VIEW_CAP) + _T.MOVE_COST * lens + hc[ri]
+                c = np.minimum(ccost[rows, n.state[Pf]].sum(axis=1), VIEW_CAP) + MOVE_COST * lens + hc[ri]
                 top = np.argpartition(c, min(per_parent, len(c) - 1))[:per_parent]
                 for k in top:
                     outs.append((float(c[k]), int(ri), int(idx_sub[k])))
@@ -139,6 +144,7 @@ def _search(start: str, views: list[Seen], mats: list, beam: int = 20, per_paren
 
 def _views(start: str, observations: list[Observation]) -> tuple[list[Seen], list]:
     """Held-frame readings, repeated views merged (keeping the first orientation of each run)."""
+    observations = [o for o in observations if getattr(o, "odd", 0) < MAX_ODD]  # skip layers mid-turn
     held = colour_costs(observations, False, start, merge=False)
     views: list[Seen] = []
     mats: list = []
@@ -166,7 +172,9 @@ def _views(start: str, observations: list[Observation]) -> tuple[list[Seen], lis
             if k in ro:
                 hard[i, list(ro - {k})[0]] = 0.5
         v.cost = hard
-        v.weight = (np.array([c != "?" for c in v.labels])).astype(float)
+        n_seen = sum(c != "?" for c in v.labels)
+        # small partial readings are the least reliable: a 5-sticker reading counts about half
+        v.weight = (np.array([c != "?" for c in v.labels])).astype(float) * (n_seen / (n_seen + SMALL_VIEW))
     if _T.MIN_FRAMES > 1 and sum(m.frames >= _T.MIN_FRAMES for m in views) >= 10:
         pairs = [(v, M) for v, M in zip(views, mats) if v.frames >= _T.MIN_FRAMES]
         views, mats = [p[0] for p in pairs], [p[1] for p in pairs]
@@ -200,5 +208,3 @@ def track_joint(start: str, observations: list[Observation]) -> Track:
             out.append(TrackedMove(mh, round(n.t0 + span * (j + 1) / (len(n.moves) + 1), 3), round(conf, 2)))
     return Track(tidy(out), solved, round(node.cost, 2), False, len(views))
 
-
-_ = MOVE_COST
