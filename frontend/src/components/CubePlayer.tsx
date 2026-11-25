@@ -12,7 +12,13 @@ type Props = {
   onMoveIndex?: (index: number | null) => void;
 };
 
-type MoveInfo = { patternIndex: number; currentMoves: unknown[] };
+type MoveInfo = {
+  patternIndex: number;
+  currentMoves: unknown[];
+  movesStarting?: unknown[];
+  movesFinishing?: unknown[];
+  movesFinished?: unknown[];
+};
 
 /** cubing.js TwistyPlayer: the animated 3D cube with play/step controls. */
 export function CubePlayer({ setup, alg, mask, playKey, autoplay = false, onMoveIndex }: Props) {
@@ -38,7 +44,10 @@ export function CubePlayer({ setup, alg, mask, playKey, autoplay = false, onMove
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const prop = (p.experimentalModel as any).currentMoveInfo;
     const listener = (info: MoveInfo) => {
-      const i = info.currentMoves.length > 0 ? info.patternIndex : info.patternIndex - 1;
+      // patternIndex counts the moves fully behind us; a move that is turning or has just
+      // finished is not in it, so the last move that has started is the counter plus those.
+      const started = info.currentMoves.length + (info.movesFinishing?.length ?? 0) + (info.movesFinished?.length ?? 0);
+      const i = info.patternIndex + started - 1;
       report.current?.(i >= 0 ? i : null);
     };
     prop.addFreshListener(listener);
