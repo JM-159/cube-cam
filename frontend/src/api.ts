@@ -122,6 +122,37 @@ export type ScanResult = {
   bad_stickers: number[];
 };
 
+export type VideoMove = { move: string; t: number; confidence: number };
+export type VideoView = { t0: number; t1: number; labels: string };
+export type VideoResult = {
+  scramble: string;
+  fps: number;
+  duration: number;
+  width: number;
+  height: number;
+  moves: VideoMove[];
+  solved: boolean;
+  mirror: boolean;
+  start: number | null;
+  end: number | null;
+  views: VideoView[];
+  motion: number[];
+  motion_step: number;
+  warnings: string[];
+};
+export type VideoJob = {
+  id: string;
+  status: "queued" | "reading" | "tracking" | "done" | "error";
+  progress: number;
+  error: string | null;
+  result: VideoResult | null;
+};
+export type VideoCheck = {
+  solved: boolean;
+  mismatches: { t0: number; t1: number; cells: number[] }[];
+  first_mismatch: number | null;
+};
+
 export class ApiError extends Error {
   errors: string[];
   badStickers: number[];
@@ -191,5 +222,14 @@ export const api = {
     return call<FaceRead>("/scan/face", f);
   },
   classifyScan: (faces: Partial<Record<string, string[]>>) => call<ScanResult>("/scan/classify", { faces }),
+  uploadVideo: (file: File, scramble: string) => {
+    const f = new FormData();
+    f.append("video", file, file.name);
+    f.append("scramble", scramble);
+    return call<{ id: string }>("/video", f);
+  },
+  videoJob: (id: string) => call<VideoJob>(`/video/${id}`),
+  checkVideo: (scramble: string, moves: { move: string; t: number }[], views: VideoView[]) =>
+    call<VideoCheck>("/video/check", { scramble, moves, views }),
   health: () => call<{ ok: boolean; optimal_ready: boolean }>("/health"),
 };

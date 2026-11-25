@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ApiError, api, type Analysis } from "../api";
 import { AnalysisReport } from "../components/AnalysisReport";
+import { ANALYZE_HANDOFF } from "./VideoPage";
 
 export function AnalyzePage() {
   const [scramble, setScramble] = useState("");
@@ -32,6 +33,24 @@ export function AnalyzePage() {
       setBusy(false);
     }
   };
+
+  // a solve handed over from the video page
+  useEffect(() => {
+    const raw = sessionStorage.getItem(ANALYZE_HANDOFF);
+    if (!raw) return;
+    sessionStorage.removeItem(ANALYZE_HANDOFF);
+    try {
+      const h = JSON.parse(raw) as { scramble: string; solution: string; total: string };
+      setScramble(h.scramble);
+      setSolution(h.solution);
+      setTotal(h.total);
+      setNote("From your solve video. Times are from the start of the solve.");
+      void run(h.scramble, h.solution, h.total);
+    } catch {
+      /* ignore a broken hand-over */
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const loadExample = async () => {
     try {

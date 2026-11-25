@@ -2,10 +2,12 @@ import { useEffect, useState } from "react";
 import { AlgorithmsPage } from "./pages/AlgorithmsPage";
 import { AnalyzePage } from "./pages/AnalyzePage";
 import { SolvePage } from "./pages/SolvePage";
+import { VideoPage } from "./pages/VideoPage";
 
 const ROUTES = {
   solve: { label: "Solve", render: () => <SolvePage /> },
   analyze: { label: "Analyze a solve", render: () => <AnalyzePage /> },
+  video: { label: "Solve video", render: () => <VideoPage /> },
   algorithms: { label: "Algorithms", render: () => <AlgorithmsPage /> },
 } as const;
 type Route = keyof typeof ROUTES;

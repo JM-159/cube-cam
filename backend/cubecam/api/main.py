@@ -236,3 +236,80 @@ def scan_classify(body: ScanClassifyIn):
         return asdict(classify(body.faces))
     except ValueError as exc:
         raise HTTPException(422, detail={"errors": [str(exc)]})
+
+
+# ---------------------------------------------------------------------------------------
+# solve video
+
+MAX_VIDEO_BYTES = 300 * 1024 * 1024
+VIDEO_EXT = {".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi"}
+
+
+@app.post("/api/video")
+async def video_upload(video: UploadFile = File(...), scramble: str = Form(...)):
+    """Upload a solve video with its scramble; returns a job id to poll."""
+    import os
+
+    from ..vision import jobs
+
+    try:
+        parse(scramble)
+    except ValueError as exc:
+        raise HTTPException(422, detail={"errors": [f"The scramble can't be read: {exc}"]})
+    if not scramble.strip():
+        raise HTTPException(422, detail={"errors": ["Type the scramble you used for this solve."]})
+    ext = os.path.splitext(video.filename or "")[1].lower() or ".mp4"
+    if ext not in VIDEO_EXT:
+        raise HTTPException(422, detail={"errors": ["Use an MP4, MOV or WebM video."]})
+    path = jobs.new_upload_path(ext)
+    size = 0
+    with open(path, "wb") as f:
+        while chunk := await video.read(1 << 20):
+            size += len(chunk)
+            if size > MAX_VIDEO_BYTES:
+                f.close()
+                os.remove(path)
+                raise HTTPException(413, detail={"errors": ["That video is over 300 MB. Trim it to the solve, or record at a lower resolution."]})
+            f.write(chunk)
+    job = jobs.start(path, scramble)
+    return {"id": job.id}
+
+
+@app.get("/api/video/{job_id}")
+def video_status(job_id: str):
+    from ..vision import jobs
+
+    job = jobs.JOBS.get(job_id)
+    if job is None:
+        raise HTTPException(404, detail={"errors": ["That analysis isn't here any more (the server may have restarted). Upload the video again."]})
+    return {"id": job.id, "status": job.status, "progress": job.progress, "error": job.error, "result": job.result}
+
+
+class TimedMoveIn(BaseModel):
+    move: str
+    t: float
+
+
+class ViewIn(BaseModel):
+    t0: float
+    t1: float
+    labels: str = Field(..., min_length=9, max_length=18)
+
+
+class VideoCheckIn(BaseModel):
+    scramble: str = Field(..., max_length=2000)
+    moves: list[TimedMoveIn] = Field(..., max_length=2000)
+    views: list[ViewIn] = Field(default_factory=list, max_length=20000)
+
+
+@app.post("/api/video/check")
+def video_check(body: VideoCheckIn):
+    """Replay edited moves: do they solve the cube, and where do they disagree with the video?"""
+    from ..vision.jobs import check
+
+    try:
+        for m in body.moves:
+            parse(m.move)
+        return check(body.scramble, [(m.move, m.t) for m in body.moves], [v.model_dump() for v in body.views])
+    except ValueError as exc:
+        raise HTTPException(422, detail={"errors": [str(exc)]})

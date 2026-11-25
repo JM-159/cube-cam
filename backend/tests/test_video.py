@@ -1,0 +1,145 @@
+"""Solve-video analysis: tracker, top face, the job API and checking edited moves."""
+
+import os
+import random
+import tempfile
+import time
+
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+
+from cubecam.api.main import app
+from cubecam.cube.model import SOLVED_COLORS, Cube
+from cubecam.cube.notation import fmt, parse
+from cubecam.cube.rotations import FACE_MOVES
+from cubecam.vision.faces import prepare, read_face, read_top
+from cubecam.vision.jobs import check
+from cubecam.vision.render3d import PAINT, Camera, draw_cube, render_video
+from cubecam.vision.tracker import TrackedMove, tidy, track
+from cubecam.vision.video import Observation
+
+HEX = {k: "#%02x%02x%02x" % (v[2], v[1], v[0]) for k, v in PAINT.items()}
+
+
+def views_for(scramble: str, moves: list[str], hide: set[int] = frozenset(), mirror: bool = False) -> list[Observation]:
+    """Clean observations of the front and top faces after every move (no camera)."""
+    c = Cube(SOLVED_COLORS).move(parse(scramble))
+    out = []
+    t = 0.5
+    states = [c]
+    for m in moves:
+        c = c.move([m])
+        states.append(c)
+    for s in states:
+        front = [HEX[x] for x in s.s[18:27]]
+        top = [HEX[x] for x in s.s[0:9]]
+        seen = [i not in hide for i in range(9)]
+        if mirror:
+            idx = [2, 1, 0, 5, 4, 3, 8, 7, 6]
+            front, top, seen = [front[i] for i in idx], [top[i] for i in idx], [seen[i] for i in idx]
+        out.append(Observation(t, front, seen, top, [True] * 9))
+        out.append(Observation(t + 0.04, front, seen, top, [True] * 9))
+        t += 0.4
+    return out
+
+
+def cfop_case(seed: int):
+    from cubecam.solvers.cfop.solver import solve_cfop
+
+    r = random.Random(seed)
+    scr = fmt([r.choice(FACE_MOVES) for _ in range(20)])
+    cube = Cube(SOLVED_COLORS).move(parse(scr))
+    moves = [m for st in solve_cfop(cube).steps for m in st.moves]
+    return scr, cube, moves
+
+
+@pytest.mark.parametrize("seed", [1, 2])
+def test_tracker_follows_a_clean_solve(seed):
+    scr, cube, moves = cfop_case(seed)
+    res = track(cube.s, views_for(scr, moves, hide={3, 6}))
+    assert res.solved
+    got = Cube(SOLVED_COLORS).move(parse(scr)).move([m.move for m in res.moves])
+    assert got.is_solved()
+
+
+def test_tracker_notices_a_mirrored_video():
+    scr, cube, moves = cfop_case(3)
+    res = track(cube.s, views_for(scr, moves, mirror=True))
+    assert res.mirror and res.solved
+
+
+def test_tidy_drops_undone_rotations_and_merges_turns():
+    ms = [TrackedMove(m, i, 1.0) for i, m in enumerate("U U x2 R x2 y y'".split())]
+    assert [m.move for m in tidy(ms)] == ["U2", "R"]
+
+
+def test_top_face_is_read_above_the_front():
+    rng = np.random.default_rng(0)
+    right = total = missed = 0
+    for i in range(12):
+        r = random.Random(i)
+        c = Cube(SOLVED_COLORS).move([r.choice(FACE_MOVES) for _ in range(20)])
+        img = np.full((480, 640, 3), rng.uniform(70, 200, 3), np.uint8)
+        draw_cube(img, c.s, Camera(azim=float(rng.uniform(8, 20)), elev=float(rng.uniform(16, 26))))
+        img = prepare(img)
+        f = read_face(img, guide=False)
+        top = read_top(img, f.cells)
+        if top is None:
+            missed += 1
+            continue
+        near = lambda h: min(HEX, key=lambda k: sum((int(h[j : j + 2], 16) - int(HEX[k][j : j + 2], 16)) ** 2 for j in (1, 3, 5)))
+        right += sum(near(h) == x for h, x in zip(top[0], c.s[0:9]))
+        total += 9
+    assert missed <= 2 and right / total > 0.9
+
+
+def test_check_finds_where_moves_stop_matching():
+    scr = "R U"
+    c = Cube(SOLVED_COLORS).move(parse(scr))
+    seen = lambda s: s[18:27] + s[0:9]
+    after1 = c.move(["U'"])
+    views = [
+        {"t0": 0.0, "t1": 0.2, "labels": seen(c.s)},
+        {"t0": 1.0, "t1": 1.2, "labels": seen(after1.s)},
+        {"t0": 2.0, "t1": 2.2, "labels": seen(after1.move(["R'"]).s)},
+    ]
+    ok = check(scr, [("U'", 0.5), ("R'", 1.5)], views)
+    assert ok["solved"] and ok["first_mismatch"] is None
+    bad = check(scr, [("U", 0.5), ("R'", 1.5)], views)
+    assert not bad["solved"] and bad["first_mismatch"] == 1.0
+
+
+client = TestClient(app)
+
+
+def test_video_job_end_to_end():
+    scr = "R U F"
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "solve.avi")
+        render_video(path, scr, ["F'", "U'", "R'"], np.random.default_rng(1), tps=2.0, size=(480, 360))
+        with open(path, "rb") as f:
+            r = client.post("/api/video", files={"video": ("solve.avi", f, "video/x-msvideo")}, data={"scramble": scr})
+    assert r.status_code == 200, r.text
+    jid = r.json()["id"]
+    for _ in range(300):
+        j = client.get(f"/api/video/{jid}").json()
+        if j["status"] in ("done", "error"):
+            break
+        time.sleep(0.2)
+    assert j["status"] == "done", j
+    res = j["result"]
+    assert res["solved"]
+    assert [m["move"] for m in res["moves"]] == ["F'", "U'", "R'"]
+    assert res["start"] is not None and res["end"] > res["start"]
+    chk = client.post("/api/video/check", json={"scramble": scr, "moves": res["moves"], "views": res["views"]}).json()
+    assert chk["solved"] and chk["first_mismatch"] is None
+
+
+def test_video_upload_is_validated():
+    r = client.post("/api/video", files={"video": ("a.txt", b"x", "text/plain")}, data={"scramble": "R"})
+    assert r.status_code == 422
+    r = client.post("/api/video", files={"video": ("a.mp4", b"x", "video/mp4")}, data={"scramble": "Q"})
+    assert r.status_code == 422
+    assert client.get("/api/video/nope").status_code == 404
+

@@ -29,6 +29,7 @@ class FaceRead:
     height: int
     grid_found: bool
     warnings: list[str] = field(default_factory=list)
+    seen: list[bool] = field(default_factory=lambda: [True] * 9)  # a sticker shape was found there
 
 
 @dataclass
@@ -161,17 +162,17 @@ def _fit_grid(cands: list[_Cand], w: int, h: int, prefer: tuple[float, float]):
                 off = math.hypot(gx - prefer[0], gy - prefer[1])
                 key = (len(inside), -off)
                 if best is None or key > best[0]:
-                    best = (key, x0, y0, px, py)
+                    best = (key, x0, y0, px, py, [r * 3 + c for c, r in inside])
     if best is None:
         return None
-    _, x0, y0, px, py = best
+    _, x0, y0, px, py, seen = best
     centres = [_rot(x0 + c * px, y0 + r * py, cx, cy, theta) for r in range(3) for c in range(3)]
     p = float((px + py) / 2)
     # every sticker's middle must be inside the picture
     for x, y in centres:
         if not (0.2 * p < x < w - 0.2 * p and 0.2 * p < y < h - 0.2 * p):
             return None
-    return centres, p, theta
+    return centres, p, theta, [i in seen for i in range(9)]
 
 
 def _guide_grid(w: int, h: int):
@@ -180,7 +181,7 @@ def _guide_grid(w: int, h: int):
     p = (m - 2 * margin) / 3
     x0 = (w - m) / 2 + margin + p / 2
     y0 = (h - m) / 2 + margin + p / 2
-    return [(x0 + c * p, y0 + r * p) for r in range(3) for c in range(3)], p, 0.0
+    return [(x0 + c * p, y0 + r * p) for r in range(3) for c in range(3)], p, 0.0, [True] * 9
 
 
 # ---------------------------------------------------------------------------------------
@@ -217,8 +218,10 @@ def prepare(img: np.ndarray) -> np.ndarray:
     return img
 
 
-def read_face(img: np.ndarray, guide: bool = True) -> FaceRead | None:
-    """Read one face.  Returns None when ``guide`` is False and no face is found."""
+def read_face(img: np.ndarray, guide: bool = True, prefer: tuple[float, float] | None = None) -> FaceRead | None:
+    """Read one face.  Returns None when ``guide`` is False and no face is found.
+    ``prefer``: where the face was last seen (as a fraction of width and height), used to
+    place the grid when only part of it is visible."""
     img = prepare(img)
     h, w = img.shape[:2]
     warnings: list[str] = []
@@ -229,7 +232,7 @@ def read_face(img: np.ndarray, guide: bool = True) -> FaceRead | None:
     elif cv2.Laplacian(gray, cv2.CV_64F).var() < 12:
         warnings.append("The picture looks blurry. Hold the cube still while you capture.")
 
-    grid = _fit_grid(_candidates(img), w, h, (w / 2, h / 2))
+    grid = _fit_grid(_candidates(img), w, h, (prefer[0] * w, prefer[1] * h) if prefer else (w / 2, h / 2))
     found = grid is not None
     if not found:
         if not guide:
@@ -239,7 +242,7 @@ def read_face(img: np.ndarray, guide: bool = True) -> FaceRead | None:
             "Cube Cam couldn't see the sticker edges, so it read the colours at the guide squares. "
             "Keep the face inside the guide."
         )
-    centres, pitch, theta = grid
+    centres, pitch, theta, seen = grid
 
     colors: list[str] = []
     cells: list[list[list[float]]] = []
@@ -254,4 +257,107 @@ def read_face(img: np.ndarray, guide: bool = True) -> FaceRead | None:
         )
     if glare_cells:
         warnings.append("Light is reflecting off some stickers. Tilt the cube a little away from the light.")
-    return FaceRead(colors, cells, w, h, found, warnings)
+    return FaceRead(colors, cells, w, h, found, warnings, seen)
+
+
+# ---------------------------------------------------------------------------------------
+# the top face, seen at a slant above the front face (video)
+
+
+def _top_candidates(img: np.ndarray) -> list[tuple[float, float, float]]:
+    """Sticker-like blobs of any flatness: (x, y, area)."""
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    k3 = np.ones((3, 3), np.uint8)
+    blur = cv2.GaussianBlur(gray, (3, 3), 0)
+    masks = [255 - cv2.dilate(cv2.Canny(blur, lo, hi), k3) for lo, hi in ((20, 60), (40, 110))]
+    sat, v = hsv[..., 1].astype(np.int32), hsv[..., 2].astype(np.int32)
+    score = np.clip(np.maximum(v, sat * 0.5 + v * 0.5), 0, 255).astype(np.uint8)
+    _, th = cv2.threshold(score, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    masks.append(cv2.erode(th, k3))
+    out = []
+    for mask in masks:
+        contours, _ = cv2.findContours(mask, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+        for c in contours:
+            area = cv2.contourArea(c)
+            if area < 30:
+                continue
+            (x, y), (rw, rh), _ = cv2.minAreaRect(c)
+            if rw < 2 or rh < 2 or area / (rw * rh) < 0.7:
+                continue
+            if area / max(cv2.contourArea(cv2.convexHull(c)), 1) < 0.88:
+                continue
+            out.append((x, y, area))
+    return out
+
+
+def read_top(img: np.ndarray, front_cells: list[list[list[float]]]) -> tuple[list[str], list[bool]] | None:
+    """Read the top face from ``img`` (already ``prepare``d), given the front face's cells.
+
+    The top face shares the front's top edge and runs away from the camera, so it shows up as
+    three rows of flat stickers above the front face.  Its stickers are found directly; their
+    heights above the shared edge give the row spacing and their sideways drift the slant.
+    Returns the nine colours in U-face order (back row first) and which cells were seen."""
+    h, w = img.shape[:2]
+    C = np.array([[np.mean(c, axis=0) for c in front_cells[r * 3 : r * 3 + 3]] for r in range(3)])  # 3x3x2
+    u = np.mean(C[:, 1:] - C[:, :-1], axis=(0, 1))
+    v = np.mean(C[1:, :] - C[:-1, :], axis=(0, 1))
+    pu, pv = float(np.linalg.norm(u)), float(np.linalg.norm(v))
+    if pu < 6 or pv < 6:
+        return None
+    uh, vh = u / pu, v / pv
+    edge = C[0] - 0.5 * v  # midpoints of the shared edge above each front column
+    cands = []
+    for x, y, area in _top_candidates(img):
+        p = np.array([x, y])
+        up = float(np.dot(edge[1] - p, vh))  # height above the edge
+        side = float(np.dot(p - edge[1], uh))  # sideways from the middle column
+        if 0.08 * pv < up < 3.2 * pv and abs(side) < 2.2 * pu and 0.04 * pu * pu < area < 1.0 * pu * pu:
+            cands.append((up, side, p))
+    if len(cands) < 3:
+        return None
+    # rows: three clusters of heights above the shared edge
+    ups = np.array([c[0] for c in cands])
+    m = np.quantile(ups, [0.15, 0.5, 0.85])
+    for _ in range(10):
+        lab = np.argmin(np.abs(ups[:, None] - m[None, :]), axis=1)
+        m = np.array([ups[lab == i].mean() if (lab == i).any() else m[i] for i in range(3)])
+    m.sort()
+    d = float((m[2] - m[0]) / 2)
+    if not (0.1 * pv < d < 0.95 * pv) or not (0.55 < (m[1] - m[0]) / max(m[2] - m[1], 1e-6) < 1.8):
+        return None
+    r0 = float(m[0])  # height of the near row's middle above the estimated edge
+    ks = [int(np.argmin(np.abs(c[0] - m))) for c in cands]
+    # slant: sideways drift per row, from each sticker's offset to its nearest column
+    drift = []
+    for (up, side, _), k in zip(cands, ks):
+        if k == 0:
+            continue
+        col = round(side / pu)
+        if abs(col) <= 1:
+            drift.append((side - col * pu) / k)
+    near = [c[1] - round(c[1] / pu) * pu for c, k in zip(cands, ks) if k == 0 and abs(round(c[1] / pu)) <= 1]
+    off0 = float(np.median(near)) if near else 0.0
+    a = float(np.median(drift)) if drift else 0.0
+    if abs(a) > 0.6 * pu:
+        return None
+    # perspective: farther rows look narrower
+    shrink = []
+    for (up, side, _), k in zip(cands, ks):
+        col = round(side / pu)
+        if k >= 1 and abs(col) == 1:
+            ratio = (side - off0 - k * a) / (col * pu)
+            shrink.append((1 - ratio) / k)
+    g = float(np.clip(np.median(shrink), 0.0, 0.25)) if shrink else 0.0
+    colors: list[str] = []
+    seen: list[bool] = []
+    hits = {(k, round(c[1] / pu)) for c, k in zip(cands, ks)}
+    for row in (2, 1, 0):  # U face order: back row (farthest) first
+        for col in range(3):
+            x, y = edge[1] + ((col - 1) * pu * (1 - g * row) + off0 + row * a) * uh - (r0 + row * d) * vh
+            if not (0 <= x < w and 0 <= y < h):
+                return None
+            rgb, glare = _sample(img, float(x), float(y), 0.18 * min(pu, d))
+            colors.append(_hex(rgb))
+            seen.append((row, col - 1) in hits and glare < 0.3)
+    return colors, seen

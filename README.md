@@ -11,7 +11,32 @@ your cross / X-cross, each F2L pair, OLL and PLL (2-look spotted), splits, turns
 pauses, a checked better way for every step, the top three things to practise and a 0–10 score
 with its breakdown.
 
-Coming next (see the plan): solve-video analysis.
+And **analyze a solve video**: upload a recording and its scramble; Cube Cam makes a first guess
+of your moves from the video, you check and fix them next to the video, then get the analysis.
+
+## Analyze a solve video
+
+On the **Solve video** page, choose a video of one solve and type the scramble.
+
+1. Cube Cam reads the video on the server: on every frame where the cube is at rest it reads the
+   face towards the camera and the top face, then a search works out which turns explain how those
+   faces changed, starting from the scramble. This takes about as long as the video.
+2. The editor shows the video, a timeline and a 3D cube that follows the guessed moves, held the way
+   you held it. Moves the search was unsure of are dashed. Pick a move to jump to it; insert,
+   replace or delete moves, or edit them all as text.
+3. Every change is checked: **Solved state verified** when the moves solve the scramble, and if the
+   moves disagree with the video, the time where they stop matching.
+4. Set where the solve starts and ends, then **Analyze this solve** opens the analysis with the times.
+
+Filming tips: camera still, in front of the cube and a little above it; scramble with white on top
+and green in front; even light; short pauses help. Browsers play H.264 video (on an iPhone choose
+Camera › Formats › Most Compatible). The video is deleted from the server as soon as it has been read.
+
+How well it works: on drawn test videos (front and top faces visible, hands covering part of the
+front, 2.5 to 5 turns a second) the first guess solved the cube in 12 of 15 videos, most of them
+move for move. It hasn't been tried on real recordings yet. Fast solving with no pauses between
+turns, hands hiding most of the front, or a camera that only sees one face make it weaker; the
+editor is there for those parts.
 
 ## Scan your cube with the camera
 
@@ -120,8 +145,11 @@ backend/cubecam/cube/       cube model, notation, validation, rotations
 backend/cubecam/solvers/    shortest (two-phase) and CFOP (cross, f2l, ll, solver)
 backend/cubecam/algs/       algorithm files, library loader, checker
 backend/cubecam/analysis/   solve analysis: parse, phases, coach (tips + score), example
-backend/cubecam/vision/     camera scan: faces (find the grid, read colours), colors (classify,
-                            repair), synth (drawn test pictures)
+backend/cubecam/vision/     camera scan: faces (find the grid, read colours, top face), colors
+                            (classify, repair), synth (drawn test pictures)
+                            solve video: video (frames -> observations), tracker (beam search for
+                            the moves), jobs (background analysis, checking edits), render3d
+                            (drawn test videos)
 backend/cubecam/api/        FastAPI routes
 frontend/src/               React app (net editor, camera scanner, 3D player via cubing.js, solution view)
 ```
