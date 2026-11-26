@@ -122,3 +122,26 @@ def test_history_saves_lists_opens_and_deletes(tmp_path, monkeypatch):
     assert client.delete(f"/api/history/{saved['id']}").status_code == 200
     assert client.get("/api/history").json()["solves"] == []
     assert client.get(f"/api/history/{saved['id']}").status_code == 404
+
+
+def test_step_trends_use_the_typical_solve():
+    from cubecam.history import trends
+
+    def solve(i, pll, two_look):
+        return {"time": 20.0 + (pll - 3.0), "splits": [
+            {"title": "Cross", "key": "cross", "time": 2.0, "moves": 7, "pause_time": 0.3},
+            *[{"title": f"F2L pair {k}", "key": "f2l", "time": 2.5 + (1.0 if k == 4 else 0.0), "moves": 8, "pause_time": 0.5 + (0.8 if k == 4 else 0)} for k in range(1, 5)],
+            {"title": "OLL (2-look)" if two_look else "OLL", "key": "oll", "time": 3.0, "moves": 14, "pause_time": 0.6},
+            {"title": "PLL", "key": "pll", "time": pll, "moves": 14, "pause_time": 0.5},
+        ]}
+
+    # newest first; one solve with a very slow PLL
+    solves = [solve(0, 3.0, True), solve(1, 15.0, True), solve(2, 3.2, True), solve(3, 2.9, False)]
+    t = trends(solves)
+    pll = next(s for s in t["steps"] if s["key"] == "pll")
+    assert pll["avg_time"] == 3.1  # the median: the one slow PLL doesn't count as typical
+    oll = next(s for s in t["steps"] if s["key"] == "oll")
+    assert oll["two_look"] == 3
+    keys = [n["key"] for n in t["notes"]]
+    assert "oll_2look" in keys and "pair" in keys
+    assert trends(solves[:1]) is None  # needs at least two solves

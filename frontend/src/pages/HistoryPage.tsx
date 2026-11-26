@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, api, type SavedSolve } from "../api";
+import { ApiError, api, type SavedSolve, type Trends } from "../api";
 import { ANALYZE_HANDOFF } from "./VideoPage";
 
 const SERIES = [
@@ -165,14 +165,130 @@ function ProgressChart({ solves }: { solves: SavedSolve[] }) {
   );
 }
 
+function Spark({ values, label }: { values: number[]; label: string }) {
+  const W = 96;
+  const H = 28;
+  const max = Math.max(...values, 0.01);
+  const min = Math.min(...values);
+  const x = (i: number) => (values.length === 1 ? W / 2 : 4 + (i * (W - 8)) / (values.length - 1));
+  const y = (v: number) => 4 + (1 - (v - min) / Math.max(max - min, 0.01)) * (H - 8);
+  return (
+    <svg
+      className="spark"
+      width={W}
+      height={H}
+      viewBox={`0 0 ${W} ${H}`}
+      role="img"
+      aria-label={`${label}, oldest first: ${values.map((v) => v.toFixed(1)).join(", ")} s`}
+    >
+      <polyline
+        points={values.map((v, i) => `${x(i)},${y(v)}`).join(" ")}
+        fill="none"
+        stroke="#3366cc"
+        strokeWidth={2}
+        strokeLinejoin="round"
+      />
+      {values.map((v, i) => (
+        <circle key={i} cx={x(i)} cy={y(v)} r={i === values.length - 1 ? 3 : 2} fill="#3366cc">
+          <title>{`Solve ${i + 1}: ${v.toFixed(2)} s`}</title>
+        </circle>
+      ))}
+    </svg>
+  );
+}
+
+function StepTrends({ t }: { t: Trends }) {
+  return (
+    <section className="trends" aria-labelledby="trends-h">
+      <h2 id="trends-h">Your steps</h2>
+      <p className="note">
+        What's typical across your last {t.solves} solves (the middle value, so one bad solve doesn't decide it).
+      </p>
+      {t.notes.length > 0 && (
+        <ul className="trend-notes">
+          {t.notes.map((n) => (
+            <li key={n.key}>
+              <strong>{n.title}</strong>
+              <span>{n.detail}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="table-wrap">
+        <table className="phase-table trend-table">
+          <caption className="sr-only">Typical time, share of the solve, pauses and moves for each step</caption>
+          <thead>
+            <tr>
+              <th scope="col">Step</th>
+              <th scope="col">Time</th>
+              <th scope="col">Share of solve</th>
+              <th scope="col">Paused</th>
+              <th scope="col">Moves</th>
+              <th scope="col">Each solve</th>
+            </tr>
+          </thead>
+          <tbody>
+            {t.steps.map((r) => {
+              const over = r.share - r.typical_share > 0.02;
+              return (
+                <tr key={r.key}>
+                  <th scope="row">
+                    {r.title}
+                    {r.two_look != null && r.two_look > 0 && (
+                      <span className="row-case">
+                        2-look in {r.two_look} of {t.solves}
+                      </span>
+                    )}
+                  </th>
+                  <td>{r.avg_time.toFixed(2)}</td>
+                  <td>
+                    <span className="share">
+                      <span className="share-bar" aria-hidden="true">
+                        <i style={{ width: `${Math.min(100, r.share * 100 * 1.6)}%` }} />
+                        <b style={{ left: `${Math.min(100, r.typical_share * 100 * 1.6)}%` }} />
+                      </span>
+                      <span className={over ? "is-over" : undefined}>{Math.round(r.share * 100)}%</span>
+                      <span className="share-typ">typical {Math.round(r.typical_share * 100)}%</span>
+                    </span>
+                  </td>
+                  <td>{r.avg_pause.toFixed(2)}</td>
+                  <td>{Math.round(r.avg_moves)}</td>
+                  <td>
+                    <Spark values={r.times} label={`${r.title} time per solve`} />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {t.pairs.length > 0 && (
+        <p className="tl-key">
+          F2L pairs, in the order you solve them:{" "}
+          {t.pairs.map((p, i) => (
+            <span key={p.title}>
+              {i > 0 && ", "}
+              {p.title.toLowerCase()} {p.avg_time.toFixed(2)} s ({p.avg_pause.toFixed(2)} paused)
+            </span>
+          ))}
+          . The bar shows your share of the solve; the mark is what's typical for CFOP.
+        </p>
+      )}
+    </section>
+  );
+}
+
 export function HistoryPage() {
   const [solves, setSolves] = useState<SavedSolve[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
+  const [trends, setTrends] = useState<Trends | null>(null);
 
   const load = async () => {
     try {
-      setSolves((await api.history()).solves);
+      const h = await api.history();
+      setSolves(h.solves);
+      setTrends(h.trends);
       setError(null);
     } catch (e) {
       setError(((e as ApiError).errors ?? [String(e)]).join(" "));
@@ -267,6 +383,7 @@ export function HistoryPage() {
           </dl>
           {avg5 == null && <p className="note">The average of 5 shows once you have saved five timed solves.</p>}
           {timed.length > 0 && <ProgressChart solves={timed} />}
+          {trends && <StepTrends t={trends} />}
           <div className="table-wrap">
             <table className="phase-table hist-table">
               <caption className="sr-only">Saved solves, newest first</caption>

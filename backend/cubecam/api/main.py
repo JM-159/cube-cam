@@ -202,7 +202,8 @@ class HistoryIn(AnalyzeIn):
 def history_list():
     from .. import history
 
-    return {"solves": history.list_all()}
+    solves = history.list_all()
+    return {"solves": solves, "trends": history.trends(solves)}
 
 
 @app.post("/api/history")

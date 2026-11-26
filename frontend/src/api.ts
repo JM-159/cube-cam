@@ -190,6 +190,26 @@ export type SavedSolve = {
   splits: HistorySplit[];
 };
 
+export type StepTrend = {
+  key: "cross" | "f2l" | "oll" | "pll";
+  title: string;
+  times: number[];
+  avg_time: number;
+  share: number;
+  typical_share: number;
+  avg_pause: number;
+  avg_moves: number;
+  two_look: number | null;
+};
+
+export type Trends = {
+  solves: number;
+  avg_time: number;
+  steps: StepTrend[];
+  pairs: { title: string; avg_time: number; avg_pause: number }[];
+  notes: { key: string; step: string; title: string; detail: string }[];
+};
+
 async function call<T>(path: string, body?: unknown, method?: string): Promise<T> {
   let res: Response;
   try {
@@ -241,7 +261,7 @@ export const api = {
   analyze: (scramble: string, solution: string, total_time: number | null) =>
     call<Analysis>("/analyze", { scramble, solution, total_time }),
   example: () => call<ExampleSolve>("/analyze/example"),
-  history: () => call<{ solves: SavedSolve[] }>("/history"),
+  history: () => call<{ solves: SavedSolve[]; trends: Trends | null }>("/history"),
   savedSolve: (id: number) => call<SavedSolve>(`/history/${id}`),
   saveSolve: (scramble: string, solution: string, total_time: number | null, source: "typed" | "video") =>
     call<SavedSolve>("/history", { scramble, solution, total_time, source }),
