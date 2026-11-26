@@ -56,6 +56,8 @@ export type AnalysisPhase = {
   recognition: number | null;
   execution: number | null;
   tps: number | null;
+  pause_time: number | null;
+  pauses: number | null;
   alternative: Alternative | null;
   case_id: string | null;
   case_name: string | null;
@@ -92,7 +94,7 @@ export type Analysis = {
     timed: boolean;
   };
   phases: AnalysisPhase[];
-  pauses: { index: number; before_move: string; gap: number; phase: string }[];
+  pauses: { index: number; before_move: string; gap: number; at?: number; phase: string }[];
   tips: Tip[];
   top: Tip[];
   errors: string[];

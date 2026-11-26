@@ -78,8 +78,7 @@ function Timeline({ a, onPick }: { a: Analysis; onPick: (i: number) => void }) {
         </div>
         <div className="tl-pauses" aria-hidden="true">
           {a.pauses.map((x) => {
-            const end = a.times![x.index];
-            const at = (end - x.gap) / total;
+            const at = (x.at ?? a.times![x.index] - x.gap) / total;
             return (
               <i
                 key={x.index}
@@ -90,7 +89,7 @@ function Timeline({ a, onPick }: { a: Analysis; onPick: (i: number) => void }) {
           })}
         </div>
         <p className="tl-key">
-          Bar width is time. The marks under it are pauses of half a second or more ({a.pauses.length} in this solve).
+          Bar width is time. The marks under it are pauses, where no layer was turning ({a.pauses.length} in this solve).
         </p>
       </div>
     </section>
@@ -120,6 +119,7 @@ function PhaseRow({
       <td>{p.time != null ? p.time.toFixed(2) : "–"}</td>
       <td>{p.tps != null ? p.tps.toFixed(1) : "–"}</td>
       <td>{p.recognition != null ? p.recognition.toFixed(2) : "–"}</td>
+      <td>{p.pause_time == null ? "–" : p.pauses ? `${p.pause_time.toFixed(2)} (${p.pauses})` : "0"}</td>
       <td className={better ? "is-better" : undefined}>{alt ? alt.move_count : "–"}</td>
     </tr>
   );
@@ -217,6 +217,7 @@ export function AnalysisReport({ a }: { a: Analysis }) {
                     <th scope="col">Time</th>
                     <th scope="col">TPS</th>
                     <th scope="col">Recog.</th>
+                    <th scope="col">Paused</th>
                     <th scope="col">Best</th>
                   </tr>
                 </thead>
@@ -227,7 +228,7 @@ export function AnalysisReport({ a }: { a: Analysis }) {
                 </tbody>
               </table>
             </div>
-            <p className="tl-key">Recog.: time before the first turn of the step. Best: fewest moves for that step, checked on your cube.</p>
+            <p className="tl-key">Recog.: time before the first turn of the step. Paused: seconds with no turning in the step (number of stops). Best: fewest moves for that step, checked on your cube.</p>
           </div>
         </div>
 

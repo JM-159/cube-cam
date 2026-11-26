@@ -171,15 +171,18 @@ def analyze(scramble: str, solution: str, total_time: float | None = None, lib: 
     tps = n_moves / solve_time if solve_time else None
     spm = (1 / tps) if tps else R["default_seconds_per_move"]
 
-    # pauses between turns
+    # pauses between turns: the time between two turns beyond what the first turn itself takes
+    # (move times are mid-turn), counted from pause_min_s.  Settings matched to cubiq's pause
+    # stats on five real solves.
     pauses = []
     if timed:
         turns = [i for i, m in enumerate(moves) if m[0] not in "xyz"]
         for a, i in zip(turns, turns[1:]):
-            gap = times[i] - times[a]  # gaps between real turns (rotations carry no time of their own)
+            took = R["turn_s"] * (R["half_turn_factor"] if moves[a].endswith("2") else 1.0)
+            gap = times[i] - times[a] - took  # rotations carry no time of their own
             if gap >= R["pause_min_s"]:
                 seg = next(s for s in ph.segments if s.start <= i < s.end)
-                pauses.append({"index": i, "before_move": moves[i], "gap": _r(gap), "phase": seg.title})
+                pauses.append({"index": i, "before_move": moves[i], "gap": _r(gap), "at": _r(times[a] + took / 2), "phase": seg.title})
 
     # ------------------------------------------------------------------ phases
     phases = []
@@ -193,6 +196,7 @@ def analyze(scramble: str, solution: str, total_time: float | None = None, lib: 
             "pairs": [_pair_name(p, color) for p in seg.slots],
             "pair_colors": [sorted(p) for p in seg.slots],
             "time": None, "recognition": None, "execution": None, "tps": None, "alternative": None,
+            "pause_time": None, "pauses": None,
             "case_id": None, "case_name": None, "used_library_alg": False,
         }
         if timed and seg.key != "inspection":
@@ -203,6 +207,9 @@ def analyze(scramble: str, solution: str, total_time: float | None = None, lib: 
             d["recognition"] = _r(max(0.0, t_first - prev_end_t))
             d["execution"] = _r(t_last - t_first)
             d["tps"] = _r(d["move_count"] / (t_last - prev_end_t), 1) if t_last > prev_end_t and d["move_count"] else None
+            mine = [x for x in pauses if seg.start <= x["index"] < seg.end]
+            d["pause_time"] = _r(sum(x["gap"] for x in mine))
+            d["pauses"] = len(mine)
             prev_end_t = t_last
         start_state = states[seg.start]
         if seg.key == "cross":
@@ -242,7 +249,7 @@ def analyze(scramble: str, solution: str, total_time: float | None = None, lib: 
             parts.append({"key": "speed", "name": "Turning speed", "score": _r(speed, 1),
                           "detail": f"{tps:.1f} turns per second."})
             parts.append({"key": "flow", "name": "Flow", "score": _r(flow, 1),
-                          "detail": f"{share * 100:.0f}% of the solve was spent in pauses of {R['pause_min_s']} s or more."})
+                          "detail": f"{share * 100:.0f}% of the solve was spent paused ({len(pauses)} stops, {pause_total:.1f} s)."})
             w = sc["weights_timed"]
             score = sum(p["score"] * w[p["key"]] for p in parts)
         else:

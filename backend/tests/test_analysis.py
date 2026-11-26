@@ -93,3 +93,14 @@ def test_api_analyze():
     assert r.status_code == 200 and r.json()["summary"]["solved"]
     r = client.post("/api/analyze", json={"scramble": "R U", "solution": "R@1 U"})
     assert r.status_code == 422 and r.json()["detail"]["errors"]
+
+
+def test_pause_is_time_without_turning():
+    # a turn takes about 0.2 s, so 0.3 s between two turn middles is no real pause...
+    quick = analyze("R U", "U'@0.30 R'@0.60")
+    assert quick["pauses"] == []
+    # ...but 0.8 s is: 0.6 s with nothing turning, counted in the step it comes before
+    slow = analyze("R U", "U'@0.30 R'@1.10")
+    assert [p["gap"] for p in slow["pauses"]] == [0.6]
+    step = next(p for p in slow["phases"] if p["start"] <= slow["pauses"][0]["index"] < p["end"])
+    assert step["pause_time"] == 0.6 and step["pauses"] == 1
