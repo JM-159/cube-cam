@@ -1,5 +1,6 @@
+import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, api, type VideoCheck, type VideoResult } from "../api";
+import { ApiError, api, type LastLayer, type LastLayerOption, type VideoCheck, type VideoResult } from "../api";
 import { CubePlayer } from "../components/CubePlayer";
 import { fullMask } from "../cube";
 
@@ -195,6 +196,7 @@ export function VideoPage() {
 function VideoEditor({ url, result, jobId, onNew }: { url: string; result: VideoResult; jobId: string | null; onNew: () => void }) {
   const timed = result.mode === "timed";
   const [disagree, setDisagree] = useState(result.disagreements ?? []);
+  const [lastLayer, setLastLayer] = useState(result.last_layer ?? null);
   const [retiming, setRetiming] = useState(false);
   const [retimeError, setRetimeError] = useState<string | null>(null);
   const video = useRef<HTMLVideoElement>(null);
@@ -369,6 +371,7 @@ function VideoEditor({ url, result, jobId, onNew }: { url: string; result: Video
       const r = await api.retimeVideo(jobId, sorted.map((m) => m.move).join(" "));
       setMoves(r.moves.map((m) => ({ ...m, id: nextId++ })));
       setDisagree(r.disagreements ?? []);
+      setLastLayer(r.last_layer ?? null);
       if (r.start !== null) setStart(r.start);
       if (r.end !== null) setEnd(r.end);
     } catch (e) {
@@ -485,6 +488,7 @@ function VideoEditor({ url, result, jobId, onNew }: { url: string; result: Video
               Dashed moves happened between two readings, so their time is estimated from when the picture moves.
             </p>
           )}
+          {timed && lastLayer && <LastLayerNote ll={lastLayer} onSeek={(t) => { video.current?.pause(); seek(t); }} />}
           {timed && disagree.length > 0 && (
             <p className="vid-note">
               The video doesn&apos;t match your moves around{" "}
@@ -605,4 +609,59 @@ function VideoEditor({ url, result, jobId, onNew }: { url: string; result: Video
       </section>
     </div>
   );
+}
+
+const pctFit = (x: number) => `${Math.round(x * 100)}%`;
+
+function steps(o: LastLayerOption) {
+  return [...o.oll, ...o.pll].map((s) => s.name).join(", then ");
+}
+
+/** What the algorithm list and the video say about the last layer. */
+function LastLayerNote({ ll, onSeek }: { ll: LastLayer; onSeek: (t: number) => void }) {
+  const b = ll.best;
+  const at = (
+    <button type="button" className="link" onClick={() => onSeek(ll.f2l_end_time)}>
+      {fmtT(ll.f2l_end_time)}
+    </button>
+  );
+  let body: ReactNode = null;
+  if (ll.filled && b) {
+    body = (
+      <>
+        <strong>Last layer filled in.</strong> You typed up to the end of F2L ({at}). Cube Cam worked out the cases and
+        picked the way the video fits best: {steps(b)} ({b.move_count} moves, {pctFit(b.fit)} fit). It solves the cube.
+        {ll.mode === "unclear"
+          ? " The video doesn't show the last layer clearly, so this is a guess: type your OLL and PLL if you did them differently."
+          : !ll.sure && ll.second
+            ? ` The video can't clearly tell it from ${steps(ll.second)} (${pctFit(ll.second.fit)}), so check it, or type your OLL and PLL.`
+            : ""}
+      </>
+    );
+  } else if (ll.mode === "verified" && ll.typed_fit != null) {
+    body = (
+      <>
+        <strong>Last layer checked twice.</strong> Your OLL and PLL solve the cube, and the video fits them (
+        {pctFit(ll.typed_fit)}) better than any of the algorithm-list ways{b ? `, the closest being ${steps(b)} (${pctFit(b.fit)})` : ""}.
+      </>
+    );
+  } else if (ll.mode === "mismatch" && b && ll.typed_fit != null) {
+    body = (
+      <>
+        <strong>Check your last layer.</strong> Your OLL and PLL solve the cube, but the video fits {steps(b)} better (
+        {pctFit(b.fit)} against {pctFit(ll.typed_fit)} for your moves). You may have typed a different algorithm from
+        the one you did.
+      </>
+    );
+  } else if (ll.mode === "suggest" && b) {
+    body = (
+      <>
+        <strong>Your last layer doesn&apos;t solve the cube.</strong> From the end of F2L ({at}) the video fits {steps(b)}{" "}
+        best: <code>{b.moves}</code>
+      </>
+    );
+  } else if (ll.mode === "unclear" && ll.typed_fit != null) {
+    body = <>The video doesn&apos;t show the last layer clearly enough to check your OLL and PLL against it.</>;
+  }
+  return body ? <p className="vid-note vid-ll">{body}</p> : null;
 }

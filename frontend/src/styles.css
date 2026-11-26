@@ -1978,3 +1978,17 @@ h3 {
   display: block;
   margin-left: auto;
 }
+
+/* ---------- last layer (video editor) ---------- */
+.field-help {
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.vid-ll {
+  padding-left: 10px;
+  border-left: 3px solid var(--plastic);
+}
+.vid-ll strong {
+  color: var(--ink);
+}

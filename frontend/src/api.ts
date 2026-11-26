@@ -124,13 +124,34 @@ export type ScanResult = {
   bad_stickers: number[];
 };
 
-export type VideoMove = { move: string; t: number; confidence: number; seen?: boolean };
+export type VideoMove = { move: string; t: number; confidence: number; seen?: boolean; guessed?: boolean };
+export type LastLayerOption = {
+  label: string;
+  oll: { name: string; moves: string }[];
+  pll: { name: string; moves: string }[];
+  moves: string;
+  move_count: number;
+  fit: number;
+};
+/** OLL and PLL worked out from the algorithms and checked against the video */
+export type LastLayer = {
+  mode: "filled" | "verified" | "mismatch" | "suggest" | "unclear";
+  filled?: boolean;
+  sure?: boolean;
+  margin?: number | null;
+  f2l_end_time: number;
+  readings: number;
+  best: LastLayerOption | null;
+  second: LastLayerOption | null;
+  typed_fit: number | null;
+};
 export type VideoView = { t0: number; t1: number; labels: string };
 export type VideoResult = {
   /** "timed": your typed moves, timed from the video; "guessed": moves guessed from the video */
   mode?: "timed" | "guessed";
   disagreements?: { t0: number; t1: number; move: number }[];
   read_right?: number;
+  last_layer?: LastLayer | null;
   scramble: string;
   fps: number;
   duration: number;

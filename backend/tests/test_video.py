@@ -197,8 +197,12 @@ def test_video_job_times_typed_moves_and_retimes():
     assert [m["move"] for m in res["moves"]] == ["F'", "U'", "R'"]
     ts = [m["t"] for m in res["moves"]]
     assert ts == sorted(ts) and res["start"] is not None
-    r2 = client.post(f"/api/video/{jid}/align", json={"solution": "F' U'"})
+    r2 = client.post(f"/api/video/{jid}/align", json={"solution": "F'"})  # F2L not finished
     assert r2.status_code == 200 and not r2.json()["solved"]
+    # F' U' finishes F2L (cross on the left face): the last layer (R') is filled in
+    r3 = client.post(f"/api/video/{jid}/align", json={"solution": "F' U'"}).json()
+    assert r3["solved"] and r3["last_layer"]["filled"]
+    assert [m["guessed"] for m in r3["moves"] if m["move"][0] not in "xyz"] == [False, False, True]
     assert client.post("/api/video/nope/align", json={"solution": "R"}).status_code == 404
 
 
@@ -215,3 +219,35 @@ def test_moves_between_readings_go_where_the_picture_moves():
     assert times == sorted(times)
     # without motion: evenly
     assert _spread(0.0, 3.0, ["R", "U", "R'"], None, fps) == [0.75, 1.5, 2.25]
+
+
+def test_every_last_layer_option_solves_the_cube():
+    from cubecam.analysis.lastlayer import f2l_end, options
+
+    for seed in range(4):
+        scr, cube, moves = cfop_case(20 + seed)
+        k, color = f2l_end(cube, moves)
+        after = cube.move(moves[:k])
+        opts = options(after, color)
+        assert opts, seed
+        assert all(after.move(o.moves).is_solved() for o in opts)
+        labels = {o.label for o in opts}
+        assert any("one-look" in lab for lab in labels)
+
+
+def test_last_layer_is_filled_in_and_checked_against_the_video():
+    from cubecam.analysis.lastlayer import f2l_end
+    from cubecam.vision.align import guess_last_layer
+
+    scr, cube, moves = cfop_case(7)
+    obs = views_for(scr, moves)
+    k, _ = f2l_end(cube, moves)
+    # only up to the end of F2L typed: the video picks the last layer that was done
+    g = guess_last_layer(scr, " ".join(moves[:k]), obs, duration=obs[-1].t + 1)
+    assert cube.move(moves[:k] + parse(g["best"]["moves"])).is_solved()
+    # the solver used the library's one-look algorithms, so the guess is exactly what it did
+    assert parse(g["best"]["moves"]) == moves[k:]
+    assert g["best"]["fit"] > 0.95 and g["sure"]
+    # everything typed: the typed last layer is confirmed by the video
+    g2 = guess_last_layer(scr, " ".join(moves), obs, duration=obs[-1].t + 1)
+    assert g2["typed_is_best"]

@@ -16,7 +16,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from ..cube.model import SOLVED_COLORS, Cube
-from ..cube.notation import parse
+from ..cube.notation import fmt, parse
 from .tracker import LETTERS, _rotations, colour_costs
 from .video import Observation
 
@@ -49,6 +49,7 @@ class Alignment:
     start: float | None    # first turn
     end: float | None      # last turn
     path: list[tuple[float, float, int]] | None = None  # each reading (from, to, moves done by then)
+    costs: list[float] | None = None  # each reading: share of its stickers that don't fit
 
 
 class AlignError(ValueError):
@@ -217,4 +218,76 @@ def align(
         turns[0].t if turns else None,
         turns[-1].t if turns else None,
         [(v.t0, v.t1, int(p)) for v, p in zip(held, path)],
+        [round(float(cost[i, path[i]]), 4) for i in range(V)],
     )
+
+
+def guess_last_layer(
+    scramble: str,
+    solution: str,
+    observations: list[Observation],
+    duration: float,
+    motion: list[float] | None = None,
+    fps: float | None = None,
+) -> dict:
+    """With moves typed at least through F2L: which way of doing OLL and PLL the video shows.
+
+    Every option from analysis/lastlayer.py (already checked to solve the cube) is lined up with
+    the readings after F2L; the one whose cube states fit the readings best wins.  If the typed
+    moves already include the last layer, they compete too, so the answer says whether the
+    video agrees with them.
+    """
+    from ..analysis.lastlayer import f2l_end, options
+
+    solution = " ".join(line.split("//")[0] for line in solution.splitlines())
+    try:
+        scr = Cube(SOLVED_COLORS).move(parse(scramble))
+        moves = parse(solution)
+    except ValueError as exc:
+        raise AlignError(str(exc)) from exc
+    end = f2l_end(scr, moves)
+    if end is None:
+        raise AlignError("Type your moves at least up to the end of F2L, so the last layer can be worked out.")
+    k, color = end
+    f2l_moves, typed_ll = moves[:k], moves[k:]
+    typed_solves = bool(typed_ll) and scr.move(moves).is_solved()
+
+    # when F2L ended in the video: time a whole solve, the typed one when it solves the cube, else
+    # the typed F2L completed with the shortest guess (without a last layer to explain the
+    # readings after F2L, the last F2L moves drift late)
+    opts = options(scr.move(f2l_moves), color)
+    whole = moves if typed_solves else f2l_moves + (opts[0].moves if opts else [])
+    a0 = align(scramble, fmt(whole), observations, duration, motion, fps)
+    turns = [m for m in a0.moves[:k] if m.move[0] not in "xyz"]
+    t_f2l = turns[-1].t if turns else 0.0
+    after = [o for o in observations if o.t >= t_f2l - 0.1]
+    base = scramble + " " + fmt(f2l_moves)
+
+    cands = [(o.describe(), o.moves) for o in opts]
+    if typed_solves:
+        cands.append(({"label": "Your typed moves", "oll": [], "pll": [], "moves": fmt(typed_ll),
+                       "move_count": len([m for m in typed_ll if m[0] not in "xyz"]), "typed": True}, typed_ll))
+    out = []
+    for desc, mv in cands:
+        try:
+            a = align(base, fmt(mv), after, duration, motion, fps)
+        except AlignError:
+            continue
+        fit = 1.0 - float(np.mean(a.costs)) if a.costs else 0.0
+        out.append({**desc, "fit": round(fit, 3), "readings": a.readings, "flags": len(a.disagreements)})
+    out.sort(key=lambda d: (-d["fit"], not d.get("typed")))  # a tie goes to what was typed
+    readings = out[0]["readings"] if out else 0
+    margin = round(out[0]["fit"] - out[1]["fit"], 3) if len(out) > 1 else None
+    sure = readings >= 15 and (margin is None or margin >= 0.02)
+    typed = next((d for d in out if d.get("typed")), None)
+    return {
+        "f2l_end_move": k,
+        "f2l_end_time": round(t_f2l, 2),
+        "best": out[0] if out else None,
+        "options": out,
+        "readings": readings,
+        "margin": margin,
+        "sure": sure,
+        "typed_fit": typed["fit"] if typed else None,
+        "typed_is_best": bool(typed and out and out[0] is typed),
+    }

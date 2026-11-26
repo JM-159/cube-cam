@@ -25,6 +25,15 @@ you did (`//` comments are fine).
    where it stops matching (usually a typo just before that point). Tested on two real hand-held
    recordings with known moves: 92-95% of the stickers read fit, and the steps are placed in time
    correctly.
+
+   You can stop typing after F2L. The OLL and PLL cases follow from the cube, so Cube Cam builds
+   the ways to finish from the algorithm list (one-look, or two-look: edges then corners for OLL,
+   corners then edges for PLL, from every starting angle), keeps those that solve the cube, and
+   picks the one the video fits best (`analysis/lastlayer.py`, `guess_last_layer` in
+   `vision/align.py`). When you type the last layer too, it is checked the same way: it must
+   solve the cube, and the video must fit it better than the algorithm-list ways. On five real
+   solves the kind of OLL (one- or two-look) was picked right every time; PLL guesses are only as
+   good as the match between your algorithms and the list, and Cube Cam says when it can't tell.
 2. **Without moves**: Cube Cam guesses the moves from the video. With a camera straight in front
    it works on drawn test videos; on real hand-held recordings the guess is rough.
 3. The editor shows the video, a timeline and a 3D cube that follows the moves. Pick a move to jump

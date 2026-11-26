@@ -123,12 +123,61 @@ def _run(job: Job, path: str) -> None:
         job.status, job.error = "error", f"Tracking the moves failed ({type(exc).__name__}: {exc})."
 
 
+def _last_layer(job: Job, sol: str) -> tuple[dict | None, str, int]:
+    """OLL and PLL worked out from the algorithms and checked against the video.
+
+    Moves typed only up to the end of F2L: the last layer the video fits best is added (filled).
+    A typed last layer: says whether the video agrees with it.  Returns (report, the moves to
+    time, how many of them were typed)."""
+    from ..analysis.lastlayer import f2l_end
+    from .align import AlignError, guess_last_layer
+
+    text = " ".join(line.split("//")[0] for line in sol.splitlines())
+    try:
+        moves = parse(text)
+        scr = Cube(SOLVED_COLORS).move(parse(job.scramble))
+    except ValueError:
+        return None, sol, 10**9
+    n = len(moves)
+    if not moves or f2l_end(scr, moves) is None:
+        return None, sol, n
+    scan = job.scan
+    try:
+        g = guess_last_layer(job.scramble, sol, scan.observations, scan.duration, scan.motion, scan.fps)
+    except AlignError:
+        return None, sol, n
+    opts = g["options"]
+    if not opts:
+        return None, sol, n
+    typed = next((o for o in opts if o.get("typed")), None)
+    others = [o for o in opts if not o.get("typed")]
+    fits = {round(o["fit"], 3) for o in opts}
+    report = {"f2l_end_time": g["f2l_end_time"], "readings": g["readings"], "best": others[0] if others else None,
+              "second": others[1] if len(others) > 1 else None, "typed_fit": typed["fit"] if typed else None}
+    if g["readings"] < 15 or len(fits) == 1:
+        report["mode"] = "unclear"  # the video doesn't show the last layer well enough to tell
+    elif typed:
+        report["mode"] = "verified" if opts[0] is typed else "mismatch"
+        report["margin"] = round(typed["fit"] - others[0]["fit"], 3) if others else None
+    elif g["f2l_end_move"] == n:
+        report["mode"] = "filled"
+        report["margin"] = g["margin"]
+        report["sure"] = g["sure"]
+    else:
+        report["mode"] = "suggest"  # last-layer moves typed, but they don't solve the cube
+    if report["mode"] == "filled" or (report["mode"] == "unclear" and g["f2l_end_move"] == n and others):
+        report["filled"] = True
+        return report, sol.rstrip() + "\n" + others[0]["moves"], n
+    return report, sol, n
+
+
 def timed_result(job: Job, solution: str | None = None) -> dict:
     """Time typed moves from the job's readings (align.py) and package them like a guess."""
     from .align import align
 
     scan = job.scan
     sol = solution or job.solution or ""
+    ll, sol, n_typed = _last_layer(job, sol)
     a = align(job.scramble, sol, scan.observations, scan.duration, scan.motion, scan.fps)
     views = colour_costs(scan.observations, False, Cube(SOLVED_COLORS).move(parse(job.scramble)).s)
     step = max(1, int(round(scan.fps / 10)))
@@ -139,7 +188,12 @@ def timed_result(job: Job, solution: str | None = None) -> dict:
         "duration": round(scan.duration, 2),
         "width": scan.width,
         "height": scan.height,
-        "moves": [{"move": m.move, "t": m.t, "confidence": 0.0 if m.confidence is None else m.confidence, "seen": m.confidence is not None} for m in a.moves],
+        "moves": [
+            {"move": m.move, "t": m.t, "confidence": 0.0 if m.confidence is None else m.confidence,
+             "seen": m.confidence is not None, "guessed": i >= n_typed}
+            for i, m in enumerate(a.moves)
+        ],
+        "last_layer": ll,
         "solved": a.solved,
         "mirror": False,
         "start": None if a.start is None else round(max(0.0, a.start - 0.1), 2),
