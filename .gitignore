@@ -12,3 +12,5 @@ backend/data/models/*
 backend/data/backgrounds/
 backend/data/pseudo/
 backend/data/history.db
+backend/.env
+backend/data/algs_cache.json

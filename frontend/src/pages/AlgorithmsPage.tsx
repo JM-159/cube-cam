@@ -29,8 +29,21 @@ export function AlgorithmsPage() {
     <div className="algs">
       <h1>Algorithms</h1>
       <p className="lede">
-        The solver uses these algorithms and recognises each case from the algorithm itself. To use your own,
-        edit the files in <code>backend/cubecam/algs/data/</code> and restart the server.
+        The solver uses these algorithms and recognises each case from the algorithm itself.{" "}
+        {ORDER.filter((s) => data.origin?.[s] && data.origin[s] !== "files").length > 0 ? (
+          <>
+            {ORDER.filter((s) => data.origin?.[s] && data.origin[s] !== "files").join(" and ")} come from your Cube Cam
+            Supabase project
+            {ORDER.some((s) => data.origin?.[s] === "cache") ? " (the last copy, as Supabase couldn't be reached)" : ""};
+            edit them in the <code>algorithms</code> table there.{" "}
+            {ORDER.filter((s) => data.origin?.[s] === "files").join(" and ")} come from the files in{" "}
+            <code>backend/cubecam/algs/data/</code>. Restart the server after editing.
+          </>
+        ) : (
+          <>
+            To use your own, edit the files in <code>backend/cubecam/algs/data/</code> and restart the server.
+          </>
+        )}
       </p>
       <div className={`coverage${data.ok ? "" : " is-bad"}`}>
         {data.report.map((l, i) => (

@@ -110,7 +110,16 @@ The first time the backend starts it builds the shortest-solution tables (about 
 
 ## Use your own algorithms
 
-The algorithms live in `backend/cubecam/algs/data/`:
+OLL and PLL come from the Cube Cam Supabase project, table `public.algorithms` (one row per
+algorithm: `alg_set`, `case_id`, `name`, `case_group`, `alg`, `preferred`, `sort`, `source`).
+Put the project URL and publishable key in `backend/.env` (see `backend/.env.example`; the
+file is not in git). Edit algorithms in the Supabase table editor and restart the server.
+Each fetch is saved to `backend/data/algs_cache.json`, so Cube Cam still works offline; without
+`.env` it uses the files below. An algorithm that leaves the cube held differently (Aa-perm
+starts with `x`) gets the rotation back added at the end, so the next turns are on the right
+faces.
+
+F2L, and OLL/PLL when Supabase isn't set up, live in `backend/cubecam/algs/data/`:
 
 | File        | Cases | What it does                                   |
 |-------------|-------|------------------------------------------------|

@@ -160,12 +160,14 @@ def algorithms():
         ]
         for name, cases in lib.cases.items()
     }
-    return {"ok": ok, "report": lines, "sets": sets}
+    from ..algs.library import SOURCES
+
+    return {"ok": ok, "report": lines, "sets": sets, "origin": dict(SOURCES)}
 
 
 @app.post("/api/algs/reload")
 def algorithms_reload():
-    """Re-read the JSON files after you edit them."""
+    """Re-read the algorithms (Supabase and the files) after you edit them."""
     lib = reload_library()
     return {"problems": lib.problems}
 

@@ -136,3 +136,27 @@ def test_cfop_is_deterministic_across_processes():
         outs.add(subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env,
                                 cwd=os.path.dirname(os.path.dirname(__file__))).stdout)
     assert len(outs) == 1
+
+
+def test_algorithms_that_turn_the_cube_get_the_hold_back():
+    from cubecam.algs.library import regrip
+    from cubecam.cube.model import SOLVED_COLORS, Cube
+    from cubecam.cube.notation import parse
+
+    aa = regrip(parse("x L2 D2 L' U' L D2 L' U L'"))
+    assert aa[-1] == "x'"
+    c = Cube(SOLVED_COLORS).move(aa).s
+    assert "".join(c[i] for i in (4, 13, 22, 31, 40, 49)) == "".join(SOLVED_COLORS[i] for i in (4, 13, 22, 31, 40, 49))
+    sune = parse("R U R' U R U2 R'")
+    assert regrip(sune) == sune
+
+
+def test_supabase_rows_become_cases():
+    from cubecam.algs.remote import to_sets
+
+    rows = [
+        {"alg_set": "PLL", "case_id": "T", "name": "T-perm", "case_group": "Adjacent", "alg": "R U R' U' R' F R2 U' R' U' R U R' F'", "preferred": False, "slot": None, "sort": 1, "source": "jperm.net"},
+        {"alg_set": "PLL", "case_id": "T", "name": "T-perm", "case_group": "Adjacent", "alg": "R2 u R2 u' R2 y L' U' L U' L' U L", "preferred": True, "slot": None, "sort": 1, "source": "mine"},
+    ]
+    t = to_sets(rows)["PLL"]["cases"]
+    assert len(t) == 1 and len(t[0]["algs"]) == 2 and t[0]["preferred"] == 1

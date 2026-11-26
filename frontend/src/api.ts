@@ -235,6 +235,7 @@ export const api = {
     call<{
       ok: boolean;
       report: string[];
+      origin?: Record<string, "supabase" | "cache" | "files">;
       sets: Record<string, { id: string; name: string; group: string; algs: string[]; preferred: number; source: string }[]>;
     }>("/algs"),
   analyze: (scramble: string, solution: string, total_time: number | null) =>

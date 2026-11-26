@@ -141,12 +141,26 @@ class Library:
     problems: list[str] = field(default_factory=list)
 
 
-def _load_set(name: str, path: Path | None = None) -> list[Case]:
-    path = path or DATA_DIR / f"{name.lower()}.json"
-    raw = json.loads(path.read_text(encoding="utf-8"))
+def regrip(alg: list[str]) -> list[str]:
+    """An algorithm that leaves the cube held differently (Aa-perm starts with x, V-perm has a
+    y inside) gets the rotation back to the starting hold added at the end, so the AUF after it
+    and the next step turn the right faces.  Rotations don't count as moves."""
+    from ..cube.model import SOLVED_COLORS
+    from ..cube.rotations import rotation_for_centers
+
+    c = Cube(SOLVED_COLORS).move(alg).s
+    centres = "".join(c[i] for i in (4, 13, 22, 31, 40, 49))
+    rot = rotation_for_centers(centres)
+    return alg + invert(parse(rot)) if rot else alg
+
+
+def _load_set(name: str, path: Path | None = None, raw: dict | None = None) -> list[Case]:
+    if raw is None:
+        path = path or DATA_DIR / f"{name.lower()}.json"
+        raw = json.loads(path.read_text(encoding="utf-8"))
     cases = []
     for c in raw["cases"]:
-        algs = [parse(a) for a in c["algs"]]
+        algs = [regrip(parse(a)) for a in c["algs"]]
         cases.append(
             Case(
                 set=raw["set"],
@@ -240,9 +254,25 @@ def build(sets: dict[str, list[Case]]) -> Library:
     return lib
 
 
+# where each set came from: "supabase", "cache" (last copy from Supabase) or "files"
+SOURCES: dict[str, str] = {}
+
+
 @lru_cache(maxsize=1)
 def default_library() -> Library:
-    return build({s: _load_set(s) for s in ("F2L", "OLL", "PLL")})
+    """Sets from the Cube Cam Supabase project when it's set up (see remote.py), else the files."""
+    from . import remote
+
+    remote_sets, origin = remote.load()
+    sets = {}
+    for s in ("F2L", "OLL", "PLL"):
+        if s in remote_sets and remote_sets[s]["cases"]:
+            sets[s] = _load_set(s, raw=remote_sets[s])
+            SOURCES[s] = origin
+        else:
+            sets[s] = _load_set(s)
+            SOURCES[s] = "files"
+    return build(sets)
 
 
 def reload() -> Library:
