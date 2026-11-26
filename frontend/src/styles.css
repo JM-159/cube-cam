@@ -977,6 +977,7 @@ h3 {
 }
 .table-wrap {
   overflow-x: auto;
+  position: relative; /* keeps hidden labels inside the scroll box */
 }
 .phase-table {
   width: 100%;
@@ -1792,4 +1793,120 @@ h3 {
   font-family: var(--display);
   font-size: 18px;
   font-weight: 700;
+}
+
+/* ---------- save bar (analysis) ---------- */
+.save-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 0 0 24px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.save-bar p {
+  margin: 0;
+  color: var(--muted);
+}
+.save-bar a {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* ---------- solve history ---------- */
+.history {
+  max-width: 960px;
+}
+.hist-stats {
+  margin: 0 0 8px;
+}
+@media (max-width: 640px) {
+  .hist-stats {
+    grid-template-columns: repeat(2, max-content);
+  }
+}
+.hist-chart {
+  margin: 24px 0 32px;
+}
+.hist-chart figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  font-size: 14px;
+  margin-bottom: 4px;
+}
+.hist-legend {
+  display: flex;
+  gap: 16px;
+}
+.hist-legend i,
+.hist-tip i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 6px;
+  vertical-align: -1px;
+}
+.hist-unit {
+  color: var(--muted);
+}
+.hist-plot {
+  position: relative;
+}
+.hist-plot svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.hist-plot .grid {
+  stroke: var(--line);
+  stroke-width: 1;
+  opacity: 0.6;
+}
+.hist-plot .cross {
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+.hist-plot .tick {
+  fill: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.hist-plot .end-label {
+  fill: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+.hist-tip {
+  position: absolute;
+  top: 8px;
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 13px;
+  white-space: nowrap;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+.hist-tip span:first-of-type {
+  color: var(--muted);
+}
+.hist-table th[scope="row"] {
+  font-weight: 500;
+}
+.hist-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+.hist-actions .btn-quiet {
+  padding: 4px 10px;
+  font-size: 14px;
 }

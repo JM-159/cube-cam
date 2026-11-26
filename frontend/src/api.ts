@@ -171,12 +171,31 @@ export class ApiError extends Error {
   }
 }
 
-async function call<T>(path: string, body?: unknown): Promise<T> {
+export type HistorySplit = { title: string; key: string; time: number | null; moves: number; pause_time: number | null };
+
+export type SavedSolve = {
+  id: number;
+  created_at: string;
+  source: "typed" | "video";
+  scramble: string;
+  solution?: string;
+  total_time: number | null;
+  time: number | null;
+  moves: number;
+  tps: number | null;
+  rotations: number;
+  pause_time: number | null;
+  pauses: number | null;
+  score: number | null;
+  splits: HistorySplit[];
+};
+
+async function call<T>(path: string, body?: unknown, method?: string): Promise<T> {
   let res: Response;
   try {
     const form = body instanceof FormData;
     res = await fetch(`/api${path}`, {
-      method: body === undefined ? "GET" : "POST",
+      method: method ?? (body === undefined ? "GET" : "POST"),
       headers: body === undefined || form ? undefined : { "Content-Type": "application/json" },
       body: body === undefined ? undefined : form ? body : JSON.stringify(body),
     });
@@ -221,6 +240,11 @@ export const api = {
   analyze: (scramble: string, solution: string, total_time: number | null) =>
     call<Analysis>("/analyze", { scramble, solution, total_time }),
   example: () => call<ExampleSolve>("/analyze/example"),
+  history: () => call<{ solves: SavedSolve[] }>("/history"),
+  savedSolve: (id: number) => call<SavedSolve>(`/history/${id}`),
+  saveSolve: (scramble: string, solution: string, total_time: number | null, source: "typed" | "video") =>
+    call<SavedSolve>("/history", { scramble, solution, total_time, source }),
+  deleteSolve: (id: number) => call<{ deleted: number }>(`/history/${id}`, undefined, "DELETE"),
   scanFace: (image: Blob, mode: "guide" | "photo") => {
     const f = new FormData();
     f.append("image", image, mode === "guide" ? "face.jpg" : "photo.jpg");

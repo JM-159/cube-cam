@@ -189,6 +189,55 @@ def analyze_example():
 
 
 # ---------------------------------------------------------------------------------------
+# solve history (kept on this computer)
+
+
+class HistoryIn(AnalyzeIn):
+    source: str = Field("typed", pattern="^(typed|video)$")
+
+
+@app.get("/api/history")
+def history_list():
+    from .. import history
+
+    return {"solves": history.list_all()}
+
+
+@app.post("/api/history")
+def history_save(body: HistoryIn):
+    from .. import history
+    from ..analysis.coach import AnalysisError, analyze
+    from ..analysis.parse import ParseError
+
+    try:
+        a = analyze(body.scramble, body.solution, body.total_time)
+    except (AnalysisError, ParseError) as exc:
+        raise HTTPException(422, detail={"errors": [str(exc)]})
+    if not a["summary"]["solved"]:
+        raise HTTPException(422, detail={"errors": ["Only solves that end solved can be saved. Check the moves first."]})
+    return history.save(body.scramble, body.solution, body.total_time, body.source, a)
+
+
+@app.get("/api/history/{solve_id}")
+def history_get(solve_id: int):
+    from .. import history
+
+    s = history.get(solve_id)
+    if s is None:
+        raise HTTPException(404, detail={"errors": ["That saved solve doesn't exist any more."]})
+    return s
+
+
+@app.delete("/api/history/{solve_id}")
+def history_delete(solve_id: int):
+    from .. import history
+
+    if not history.delete(solve_id):
+        raise HTTPException(404, detail={"errors": ["That saved solve doesn't exist any more."]})
+    return {"deleted": solve_id}
+
+
+# ---------------------------------------------------------------------------------------
 # camera scan
 
 MAX_IMAGE_BYTES = 12 * 1024 * 1024

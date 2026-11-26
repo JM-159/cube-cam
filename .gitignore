@@ -11,3 +11,4 @@ backend/data/models/*
 !backend/data/models/stickers.pt
 backend/data/backgrounds/
 backend/data/pseudo/
+backend/data/history.db

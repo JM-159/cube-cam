@@ -104,3 +104,21 @@ def test_pause_is_time_without_turning():
     assert [p["gap"] for p in slow["pauses"]] == [0.6]
     step = next(p for p in slow["phases"] if p["start"] <= slow["pauses"][0]["index"] < p["end"])
     assert step["pause_time"] == 0.6 and step["pauses"] == 1
+
+
+def test_history_saves_lists_opens_and_deletes(tmp_path, monkeypatch):
+    from cubecam import history
+
+    monkeypatch.setattr(history, "DB", str(tmp_path / "history.db"))
+    body = {"scramble": "R U", "solution": "U'@0.30 R'@1.10", "total_time": None, "source": "typed"}
+    saved = client.post("/api/history", json=body).json()
+    assert saved["time"] == 1.1 and saved["moves"] == 2 and saved["pauses"] == 1 and saved["pause_time"] == 0.6
+    listed = client.get("/api/history").json()["solves"]
+    assert [s["id"] for s in listed] == [saved["id"]] and "solution" not in listed[0]
+    assert client.get(f"/api/history/{saved['id']}").json()["solution"] == body["solution"]
+    # unsolved moves are refused
+    bad = client.post("/api/history", json={**body, "solution": "U'@0.30"})
+    assert bad.status_code == 422
+    assert client.delete(f"/api/history/{saved['id']}").status_code == 200
+    assert client.get("/api/history").json()["solves"] == []
+    assert client.get(f"/api/history/{saved['id']}").status_code == 404

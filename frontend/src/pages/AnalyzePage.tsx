@@ -11,8 +11,13 @@ export function AnalyzePage() {
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
   const [report, setReport] = useState<Analysis | null>(null);
+  // what the shown report was made from, for saving it
+  const [made, setMade] = useState<{ scr: string; sol: string; t: number | null; source: "typed" | "video" } | null>(null);
+  const [savedId, setSavedId] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
-  const run = async (scr = scramble, sol = solution, tot = total) => {
+  const run = async (scr = scramble, sol = solution, tot = total, source: "typed" | "video" = "typed", already: number | null = null) => {
     setErrors([]);
     if (!scr.trim() || !sol.trim()) {
       setErrors(["Fill in the scramble and the moves of your solve."]);
@@ -24,28 +29,45 @@ export function AnalyzePage() {
       return;
     }
     setBusy(true);
+    setSaveError(null);
     try {
       setReport(await api.analyze(scr, sol, t));
+      setMade({ scr, sol, t, source });
+      setSavedId(already);
     } catch (e) {
       setErrors((e as ApiError).errors ?? [String(e)]);
       setReport(null);
+      setMade(null);
     } finally {
       setBusy(false);
     }
   };
 
-  // a solve handed over from the video page
+  const save = async () => {
+    if (!made) return;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      setSavedId((await api.saveSolve(made.scr, made.sol, made.t, made.source)).id);
+    } catch (e) {
+      setSaveError(((e as ApiError).errors ?? [String(e)]).join(" "));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // a solve handed over from the video page or opened from the history
   useEffect(() => {
     const raw = sessionStorage.getItem(ANALYZE_HANDOFF);
     if (!raw) return;
     sessionStorage.removeItem(ANALYZE_HANDOFF);
     try {
-      const h = JSON.parse(raw) as { scramble: string; solution: string; total: string };
+      const h = JSON.parse(raw) as { scramble: string; solution: string; total: string; savedId?: number; note?: string };
       setScramble(h.scramble);
       setSolution(h.solution);
       setTotal(h.total);
-      setNote("From your solve video. Times are from the start of the solve.");
-      void run(h.scramble, h.solution, h.total);
+      setNote(h.note ?? "From your solve video. Times are from the start of the solve.");
+      void run(h.scramble, h.solution, h.total, h.savedId ? "typed" : "video", h.savedId ?? null);
     } catch {
       /* ignore a broken hand-over */
     }
@@ -147,7 +169,26 @@ export function AnalyzePage() {
 
       <div className="output">
         {report ? (
-          <AnalysisReport key={report.moves.join(" ") + report.scramble} a={report} />
+          <>
+            {report.summary.solved && (
+              <div className="save-bar">
+                {savedId ? (
+                  <p>
+                    Saved in your <a href="#/history">solve history</a>.
+                  </p>
+                ) : (
+                  <>
+                    <button type="button" className="btn" onClick={() => void save()} disabled={saving || busy}>
+                      {saving ? "Saving…" : "Save to history"}
+                    </button>
+                    <p>Keeps this solve on this computer so you can follow your progress.</p>
+                  </>
+                )}
+                {saveError && <p role="alert">{saveError}</p>}
+              </div>
+            )}
+            <AnalysisReport key={report.moves.join(" ") + report.scramble} a={report} />
+          </>
         ) : (
           <div className="empty">
             <h2>No solve analyzed yet</h2>
