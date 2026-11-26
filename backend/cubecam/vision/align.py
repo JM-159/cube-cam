@@ -3,8 +3,10 @@
 The person types the moves they did; the video gives readings of the cube (stickers seen,
 in whatever hold).  Every reading is compared with the cube after each prefix of the typed
 moves, in any of the 24 holds, and a best path through the solve that only moves forward is
-found (dynamic programming).  Each move is then timed between the last reading before it and
-the first reading after it, and moves the video contradicts are reported.
+found (dynamic programming).  How much the picture moves tells when turns can have happened:
+moves are cheap while it moves and costly while it is still.  Each move is then timed between
+the last reading before it and the first reading after it, at the bursts of motion there, and
+moves the video contradicts are reported.
 """
 
 from __future__ import annotations
@@ -23,6 +25,11 @@ BAD_SHARE = 0.35     # a reading with more than this share of stickers wrong dis
 BAD_RUN = 5          # ...and this many in a row make a "video disagrees" spot (fewer: false alarms)
 MIN_STICKERS = 4     # readings with fewer stickers say too little to count
 TURN_GAP = 0.25      # seconds per turn assumed where the video shows nothing (before/after)
+STILL_COST = 0.3     # extra cost per move passed while the picture stays still (with motion)
+SPEED_COST = 0.5     # cost per move beyond what a person can turn in the time (with motion)
+MAX_TPS = 12.0
+USE_MOTION_PATH = True
+HALF_TURN = 1.6      # a half turn moves the picture about this much more than a quarter turn
 
 
 @dataclass
@@ -48,7 +55,46 @@ class AlignError(ValueError):
     pass
 
 
-def align(scramble: str, solution: str, observations: list[Observation], duration: float) -> Alignment:
+def _weight(move: str) -> float:
+    return HALF_TURN if move.endswith("2") else 1.0
+
+
+def _spread(t0: float, t1: float, moves: list[str], motion: np.ndarray | None, fps: float) -> list[float]:
+    """Times for moves done between t0 and t1.  Every turn moves the picture and a pause keeps
+    it still, so the moves are placed where the motion is: move k goes where the motion added up
+    since t0 reaches its share.  Without motion (or with a still picture), evenly."""
+    n = len(moves)
+    even = [t0 + (t1 - t0) * (k + 1) / (n + 1) for k in range(n)]
+    if motion is None or not fps:
+        return even
+    a, b = int(np.floor(t0 * fps)) + 1, int(np.ceil(t1 * fps))  # motion[i]: change from frame i-1 to i
+    b = min(b, len(motion) - 1)
+    if b - a < 2:
+        return even
+    m = motion[a : b + 1]
+    if m.sum() <= 1e-6:
+        return even
+    edges = np.concatenate([[0.0], np.cumsum(m)]) / m.sum()  # at times (a - 1 + k) / fps
+    times = (a - 1 + np.arange(len(edges))) / fps
+    w = np.array([_weight(mv) for mv in moves])
+    share = (np.cumsum(w) - w / 2) / w.sum()
+    out = np.interp(share, edges, times)
+    return [float(np.clip(t, t0, t1)) for t in out]
+
+
+
+def align(
+    scramble: str,
+    solution: str,
+    observations: list[Observation],
+    duration: float,
+    motion: list[float] | None = None,
+    fps: float | None = None,
+) -> Alignment:
+    """``motion``/``fps``: how much the picture changes at each frame (VideoScan.motion).  With
+    it, moves are cheap where the picture moves and costly where it stays still or faster than a
+    person can turn, which decides on which side of a stretch without readings each move falls;
+    and moves between two readings are placed where the picture moves instead of evenly."""
     solution = " ".join(line.split("//")[0] for line in solution.splitlines())  # comments allowed
     try:
         scr = parse(scramble)
@@ -79,25 +125,40 @@ def align(scramble: str, solution: str, observations: list[Observation], duratio
         m = np.stack([(S[:, R[ri][seen]] != lab[None, :]).sum(axis=1) for ri in range(len(R))])  # 24 x N
         cost[i] = m.min(axis=0) / len(seen)
 
+    times = [v.t0 for v in held]
+    mot = None
+    step = np.full(V, STEP_COST)  # cost per move passed between reading i-1 and i
+    cap = np.full(V, np.inf)      # moves a person can do between them
+    if motion is not None and fps:
+        mot = np.asarray(motion, float)
+        floor = float(np.mean(np.sort(mot)[: max(3, len(mot) // 5)]))  # camera noise when nothing moves
+        mot = np.clip(mot - floor, 0, None)
+        if USE_MOTION_PATH:
+            cum = np.concatenate([[0.0], np.cumsum(mot)])
+            at = lambda t: cum[int(np.clip(round(t * fps), 0, len(mot)))]
+            per_turn = max(1e-6, (at(times[-1]) - at(times[0])) / max(1, len(moves)))  # motion of a typical turn
+            for i in range(1, V):
+                amount = at(times[i]) - at(times[i - 1])
+                step[i] = STEP_COST + STILL_COST * float(np.exp(-amount / per_turn))
+                cap[i] = 1 + MAX_TPS * (times[i] - times[i - 1])
+
     # best forward-only path through the solve
+    kk = np.arange(N)
+    diff = kk[None, :] - kk[:, None]  # moves passed: to k (column) from k' (row)
+    back = np.where(diff < 0, np.inf, 0.0)
     D = np.full((V, N), np.inf)
     B = np.zeros((V, N), int)
-    D[0] = cost[0] + STEP_COST * np.arange(N)
+    D[0] = cost[0] + STEP_COST * kk
     for i in range(1, V):
-        best, bi = np.inf, 0
-        for k in range(N):
-            cand = D[i - 1, k] + 0.0
-            if cand < best:
-                best, bi = cand, k
-            B[i, k] = bi
-            D[i, k] = cost[i, k] + best + STEP_COST * (k - bi)
+        C = D[i - 1][:, None] + back + step[i] * diff + SPEED_COST * np.clip(diff - cap[i], 0, None)
+        B[i] = C.argmin(axis=0)
+        D[i] = cost[i] + C[B[i], kk]
     k = int(D[-1].argmin())
     path = [k]
     for i in range(V - 1, 0, -1):
         k = int(B[i, k])
         path.append(k)
     path = path[::-1]
-    times = [v.t0 for v in held]
 
     # time each move between the last reading before it and the first reading after it;
     # moves passed between the same two readings share that gap evenly
@@ -121,8 +182,9 @@ def align(scramble: str, solution: str, observations: list[Observation], duratio
             t1 = min(duration, t0 + TURN_GAP * (len(group) + 1))
         if not before:
             t0 = max(0.0, t1 - TURN_GAP * (len(group) + 1))
+        placed = _spread(t0, t1, [moves[mj - 1] for mj in group], mot if (before and after) else None, fps or 0.0)
         for g_i, mj in enumerate(group):
-            t = t0 + (t1 - t0) * (g_i + 1) / (len(group) + 1)
+            t = placed[g_i]
             # evidence: readings sitting right after this move fit it better than the cube before it
             here = [i for i, p in enumerate(path) if p == mj]
             if here:

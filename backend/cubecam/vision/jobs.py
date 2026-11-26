@@ -129,7 +129,7 @@ def timed_result(job: Job, solution: str | None = None) -> dict:
 
     scan = job.scan
     sol = solution or job.solution or ""
-    a = align(job.scramble, sol, scan.observations, scan.duration)
+    a = align(job.scramble, sol, scan.observations, scan.duration, scan.motion, scan.fps)
     views = colour_costs(scan.observations, False, Cube(SOLVED_COLORS).move(parse(job.scramble)).s)
     step = max(1, int(round(scan.fps / 10)))
     return {

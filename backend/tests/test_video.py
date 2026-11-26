@@ -200,3 +200,18 @@ def test_video_job_times_typed_moves_and_retimes():
     r2 = client.post(f"/api/video/{jid}/align", json={"solution": "F' U'"})
     assert r2.status_code == 200 and not r2.json()["solved"]
     assert client.post("/api/video/nope/align", json={"solution": "R"}).status_code == 404
+
+
+def test_moves_between_readings_go_where_the_picture_moves():
+    import numpy as np
+
+    from cubecam.vision.align import _spread
+
+    fps = 30.0
+    motion = np.zeros(90)
+    motion[60:70] = 5.0  # still for 2 s, then a burst of turning
+    times = _spread(0.0, 3.0, ["R", "U", "R'"], motion, fps)
+    assert all(1.95 <= t <= 2.35 for t in times), times
+    assert times == sorted(times)
+    # without motion: evenly
+    assert _spread(0.0, 3.0, ["R", "U", "R'"], None, fps) == [0.75, 1.5, 2.25]

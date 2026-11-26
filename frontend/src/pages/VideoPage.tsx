@@ -482,7 +482,7 @@ function VideoEditor({ url, result, jobId, onNew }: { url: string; result: Video
             <p className="vid-note">
               Each move is timed from the video using the moves you typed
               {result.read_right ? `; ${Math.round(result.read_right * 100)}% of the stickers Cube Cam read fit them` : ""}.
-              Dashed moves happened between two readings, so their time is estimated.
+              Dashed moves happened between two readings, so their time is estimated from when the picture moves.
             </p>
           )}
           {timed && disagree.length > 0 && (
