@@ -246,8 +246,9 @@ VIDEO_EXT = {".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi"}
 
 
 @app.post("/api/video")
-async def video_upload(video: UploadFile = File(...), scramble: str = Form(...)):
-    """Upload a solve video with its scramble; returns a job id to poll."""
+async def video_upload(video: UploadFile = File(...), scramble: str = Form(...), solution: str = Form("")):
+    """Upload a solve video with its scramble; returns a job id to poll.  With ``solution`` (the
+    moves the person typed), each move is timed from the video; without, the moves are guessed."""
     import os
 
     from ..vision import jobs
@@ -271,7 +272,14 @@ async def video_upload(video: UploadFile = File(...), scramble: str = Form(...))
                 os.remove(path)
                 raise HTTPException(413, detail={"errors": ["That video is over 300 MB. Trim it to the solve, or record at a lower resolution."]})
             f.write(chunk)
-    job = jobs.start(path, scramble)
+    solution = " ".join(line.split("//")[0] for line in solution.splitlines())
+    if solution.strip():
+        try:
+            parse(solution)
+        except ValueError as exc:
+            os.remove(path)
+            raise HTTPException(422, detail={"errors": [f"Your moves can't be read: {exc}"]})
+    job = jobs.start(path, scramble, solution.strip() or None)
     return {"id": job.id}
 
 
@@ -283,6 +291,26 @@ def video_status(job_id: str):
     if job is None:
         raise HTTPException(404, detail={"errors": ["That analysis isn't here any more (the server may have restarted). Upload the video again."]})
     return {"id": job.id, "status": job.status, "progress": job.progress, "error": job.error, "result": job.result}
+
+
+class RetimeIn(BaseModel):
+    solution: str = Field(..., max_length=20000)
+
+
+@app.post("/api/video/{job_id}/align")
+def video_retime(job_id: str, body: RetimeIn):
+    """Time (edited) typed moves again from the video's readings, without reading it again."""
+    from ..vision import jobs
+    from ..vision.align import AlignError
+
+    job = jobs.JOBS.get(job_id)
+    if job is None or job.scan is None:
+        raise HTTPException(404, detail={"errors": ["That video's readings aren't here any more (the server may have restarted). Upload the video again."]})
+    try:
+        parse(" ".join(line.split("//")[0] for line in body.solution.splitlines()))
+        return jobs.timed_result(job, body.solution)
+    except (AlignError, ValueError) as exc:
+        raise HTTPException(422, detail={"errors": [str(exc)]})
 
 
 class TimedMoveIn(BaseModel):

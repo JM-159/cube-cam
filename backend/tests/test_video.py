@@ -143,3 +143,60 @@ def test_video_upload_is_validated():
     assert r.status_code == 422
     assert client.get("/api/video/nope").status_code == 404
 
+
+
+def test_typed_solve_is_timed_from_the_readings():
+    from cubecam.vision.align import align
+
+    scr, cube, moves = cfop_case(5)
+    obs = views_for(scr, moves, hide={3, 6})
+    a = align(scr, " ".join(moves), obs, duration=obs[-1].t + 1)
+    assert a.solved and len(a.moves) == len(moves)
+    times = [m.t for m in a.moves]
+    assert times == sorted(times)
+    # move j is first visible on the reading at 0.5 + 0.4 j; it must be timed in the gap before
+    # it (one gap of slack: a rotation looks the same as the moment before it)
+    for j, m in enumerate(a.moves, 1):
+        if m.move[0] in "xyz":
+            continue  # a rotation changes nothing the camera sees: its time can't be pinned down
+        assert 0.5 + 0.4 * (j - 2) - 0.05 <= m.t <= 0.5 + 0.4 * j + 0.05, (j, m)
+    assert not a.disagreements
+
+
+def test_a_typo_shows_up():
+    from cubecam.vision.align import align
+
+    scr, cube, moves = cfop_case(6)
+    obs = views_for(scr, moves)
+    k = next(i for i, m in enumerate(moves) if m[0] not in "xyz" and i > 5)
+    bad = list(moves)
+    bad[k] = bad[k][0] + ("" if bad[k].endswith("'") else "'")
+    a = align(scr, " ".join(bad), obs, duration=obs[-1].t + 1)
+    assert not a.solved
+    assert a.read_right < 0.95
+
+
+def test_video_job_times_typed_moves_and_retimes():
+    scr = "R U F"
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "solve.avi")
+        render_video(path, scr, ["F'", "U'", "R'"], np.random.default_rng(2), tps=2.0, size=(480, 360))
+        with open(path, "rb") as f:
+            r = client.post("/api/video", files={"video": ("solve.avi", f, "video/x-msvideo")},
+                            data={"scramble": scr, "solution": "F' U' R' // the whole solve"})
+    assert r.status_code == 200, r.text
+    jid = r.json()["id"]
+    for _ in range(300):
+        j = client.get(f"/api/video/{jid}").json()
+        if j["status"] in ("done", "error"):
+            break
+        time.sleep(0.2)
+    assert j["status"] == "done", j
+    res = j["result"]
+    assert res["mode"] == "timed" and res["solved"]
+    assert [m["move"] for m in res["moves"]] == ["F'", "U'", "R'"]
+    ts = [m["t"] for m in res["moves"]]
+    assert ts == sorted(ts) and res["start"] is not None
+    r2 = client.post(f"/api/video/{jid}/align", json={"solution": "F' U'"})
+    assert r2.status_code == 200 and not r2.json()["solved"]
+    assert client.post("/api/video/nope/align", json={"solution": "R"}).status_code == 404

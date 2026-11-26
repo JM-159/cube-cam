@@ -25,11 +25,13 @@ KEEP_JOBS = 20
 class Job:
     id: str
     scramble: str
+    solution: str | None = None  # typed moves to time from the video (else: guess the moves)
     status: str = "queued"  # queued | reading | tracking | done | error
     progress: float = 0.0
     error: str | None = None
     result: dict | None = None
     created: float = field(default_factory=time.time)
+    scan: object | None = None  # the readings, kept (in memory) to re-time edited moves
 
 
 JOBS: dict[str, Job] = {}
@@ -41,8 +43,8 @@ def new_upload_path(ext: str) -> str:
     return os.path.abspath(os.path.join(UPLOADS, f"{uuid.uuid4().hex}{ext}"))
 
 
-def start(path: str, scramble: str) -> Job:
-    job = Job(uuid.uuid4().hex[:12], scramble)
+def start(path: str, scramble: str, solution: str | None = None) -> Job:
+    job = Job(uuid.uuid4().hex[:12], scramble, solution or None)
     with _LOCK:
         JOBS[job.id] = job
         for old in sorted(JOBS.values(), key=lambda j: j.created)[:-KEEP_JOBS]:
@@ -58,7 +60,10 @@ def _run(job: Job, path: str) -> None:
         def prog(p: float) -> None:
             job.progress = round(0.9 * p, 3)
 
-        scan = scan_video(path, prog)
+        from ..tracking import detect
+
+        # the sticker model reads hand-held videos; without it, the front-face reader
+        scan = scan_video(path, prog, method="model" if os.path.exists(detect.MODEL_PATH) else "classic")
     except VideoError as exc:
         job.status, job.error = "error", str(exc)
         return
@@ -70,6 +75,17 @@ def _run(job: Job, path: str) -> None:
             os.remove(path)
         except OSError:
             pass
+    job.scan = scan
+    if job.solution:
+        try:
+            job.status = "tracking"
+            job.progress = 0.95
+            job.result = timed_result(job)
+            job.progress = 1.0
+            job.status = "done"
+        except Exception as exc:
+            job.status, job.error = "error", str(exc)
+        return
     try:
         job.status = "tracking"
         job.progress = 0.9
@@ -85,6 +101,7 @@ def _run(job: Job, path: str) -> None:
             solve_end = round(after[0] if after else turns[-1].t + 0.3, 2)
         step = max(1, int(round(scan.fps / 10)))
         job.result = {
+            "mode": "guessed",
             "scramble": job.scramble,
             "fps": round(scan.fps, 2),
             "duration": round(scan.duration, 2),
@@ -106,6 +123,42 @@ def _run(job: Job, path: str) -> None:
         job.status, job.error = "error", f"Tracking the moves failed ({type(exc).__name__}: {exc})."
 
 
+def timed_result(job: Job, solution: str | None = None) -> dict:
+    """Time typed moves from the job's readings (align.py) and package them like a guess."""
+    from .align import align
+
+    scan = job.scan
+    sol = solution or job.solution or ""
+    a = align(job.scramble, sol, scan.observations, scan.duration)
+    views = colour_costs(scan.observations, False, Cube(SOLVED_COLORS).move(parse(job.scramble)).s)
+    step = max(1, int(round(scan.fps / 10)))
+    return {
+        "mode": "timed",
+        "scramble": job.scramble,
+        "fps": round(scan.fps, 2),
+        "duration": round(scan.duration, 2),
+        "width": scan.width,
+        "height": scan.height,
+        "moves": [{"move": m.move, "t": m.t, "confidence": 0.0 if m.confidence is None else m.confidence, "seen": m.confidence is not None} for m in a.moves],
+        "solved": a.solved,
+        "mirror": False,
+        "start": None if a.start is None else round(max(0.0, a.start - 0.1), 2),
+        "end": None if a.end is None else round(a.end + 0.1, 2),
+        "views": [{"t0": v.t0, "t1": v.t1, "labels": v.labels} for v in views],
+        "disagreements": [{"t0": t0, "t1": t1, "move": k} for t0, t1, k in a.disagreements],
+        "read_right": a.read_right,
+        "motion": [max(scan.motion[i : i + step]) for i in range(0, len(scan.motion), step)],
+        "motion_step": round(step / scan.fps, 4),
+        "warnings": scan.warnings,
+    }
+
+
+def _holds():
+    from .tracker import _rotations
+
+    return _rotations()[1]
+
+
 def check(scramble: str, moves: list[tuple[str, float]], views: list[dict]) -> dict:
     """Replay edited moves against what the camera saw.  Returns whether they solve the cube,
     and every view whose colours disagree with the cube at that moment."""
@@ -122,7 +175,9 @@ def check(scramble: str, moves: list[tuple[str, float]], views: list[dict]) -> d
     for v in views:
         mid = (v["t0"] + v["t1"]) / 2
         cells = [f for t, f in timeline if t <= mid][-1]
-        wrong = [i for i, (a, b) in enumerate(zip(v["labels"], cells)) if a != "?" and a != b]
+        seen = [i for i, a in enumerate(v["labels"]) if a != "?"]
+        # the cube may be held any way in the picture: take the hold that fits best
+        wrong = min(([i for i in seen if v["labels"][i] != cells[p[i]]] for p in _holds()), key=len)
         front = sum(18 <= i < 27 for i in wrong)  # the face towards the camera is read most reliably
         if front >= 2 or len(wrong) >= 4:
             bad.append({"t0": v["t0"], "t1": v["t1"], "cells": wrong})

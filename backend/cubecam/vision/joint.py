@@ -13,6 +13,7 @@ the way the person held the cube, with rotations where the hold changed.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 
 import numpy as np
 
@@ -55,6 +56,55 @@ class FNode:
     t0: float
     t1: float
     margin: float
+    prev: int = 18           # last turn as held (index into FACE_MOVES; 18 = none yet)
+
+
+USE_PRIOR = False    # (tried: no gain on videos 3 and 4) cost turns by how usual they are in CFOP (movemodel) instead of a flat cost
+PRIOR_A = 0.1        # turn cost = PRIOR_A + PRIOR_B * (-log probability given the previous turn)
+PRIOR_B = 0.45
+
+
+@lru_cache(maxsize=1)
+def _seq_index() -> np.ndarray:
+    """Every searched sequence as face-turn indices (cube frame), padded with -1: K x 4."""
+    from ..cube.rotations import FACE_MOVES
+
+    seqs, _, _ = _sequences()
+    out = -np.ones((len(seqs), 4), int)
+    for k, sq in enumerate(seqs):
+        for j, m in enumerate(sq):
+            out[k, j] = FACE_MOVES.index(m)
+    return out
+
+
+@lru_cache(maxsize=1)
+def _held_turns() -> np.ndarray:
+    """conv[ri, m]: cube-frame face turn m written as the person holds the cube under hold ri."""
+    from ..cube.rotations import FACE_MOVES, conjugate
+
+    rots, _, _ = _rotations()
+    conv = np.zeros((len(rots), 18), int)
+    for ri, r in enumerate(rots):
+        for m, name in enumerate(FACE_MOVES):
+            conv[ri, m] = FACE_MOVES.index(conjugate([name], r)[0]) if r else m
+    return conv
+
+
+@lru_cache(maxsize=None)
+def _prior(ri: int, prev: int) -> tuple[np.ndarray, np.ndarray]:
+    """(cost of every sequence, last held turn of every sequence) under hold ri after turn prev."""
+    from .movemodel import bigram_nll
+
+    nll = bigram_nll()
+    idx = _seq_index()
+    held = np.where(idx >= 0, _held_turns()[ri][np.maximum(idx, 0)], -1)
+    cost = np.zeros(len(idx))
+    last = np.full(len(idx), prev)
+    for j in range(4):
+        ok = held[:, j] >= 0
+        cost[ok] += PRIOR_A + PRIOR_B * nll[last[ok], held[ok, j]]
+        last[ok] = held[ok, j]
+    return cost, last
 
 
 def _hold_faces() -> np.ndarray:
@@ -104,7 +154,8 @@ def _search(start: str, views: list[Seen], mats: list, beam: int | None = None, 
                 ccost = np.zeros_like(s.cost)
                 ccost[R[ri]] = s.cost * s.weight[:, None]  # the reading in the cube's own frame
                 Pf, idx_sub, lens = _front_table(3)
-                c = np.minimum(ccost[rows, n.state[Pf]].sum(axis=1), VIEW_CAP) + MOVE_COST * lens + hc[ri]
+                turn_cost = _prior(int(ri), n.prev)[0][idx_sub] if USE_PRIOR else MOVE_COST * lens
+                c = np.minimum(ccost[rows, n.state[Pf]].sum(axis=1), VIEW_CAP) + turn_cost + hc[ri]
                 top = np.argpartition(c, min(per_parent, len(c) - 1))[:per_parent]
                 for k in top:
                     outs.append((float(c[k]), int(ri), int(idx_sub[k])))
@@ -114,7 +165,8 @@ def _search(start: str, views: list[Seen], mats: list, beam: int | None = None, 
                 if resid <= 1.5:
                     continue
                 Pf, idx_sub, lens = _front_table(4)
-                c = np.minimum(ccost[rows, n.state[Pf]].sum(axis=1), VIEW_CAP) + MOVE_COST * lens + hc[ri]
+                turn_cost = _prior(int(ri), n.prev)[0][idx_sub] if USE_PRIOR else MOVE_COST * lens
+                c = np.minimum(ccost[rows, n.state[Pf]].sum(axis=1), VIEW_CAP) + turn_cost + hc[ri]
                 top = np.argpartition(c, min(per_parent, len(c) - 1))[:per_parent]
                 for k in top:
                     outs.append((float(c[k]), int(ri), int(idx_sub[k])))
@@ -122,7 +174,8 @@ def _search(start: str, views: list[Seen], mats: list, beam: int | None = None, 
             for j, (c, ri, k) in enumerate(outs[:per_parent]):
                 margin = (outs[1][0] - c) if (j == 0 and len(outs) > 1) else 0.0
                 nd = n.dirs if dirs_now is None else dirs_now[H[ri]]
-                cand.append(FNode(n, n.state[P[k]], n.cost + c, ri, nd, seqs[k], last_t, s.t0, margin))
+                prev = int(_prior(int(ri), n.prev)[1][k]) if USE_PRIOR else n.prev
+                cand.append(FNode(n, n.state[P[k]], n.cost + c, ri, nd, seqs[k], last_t, s.t0, margin, prev))
         if not cand:
             continue
         cand.sort(key=lambda x: x.cost)

@@ -110,7 +110,7 @@ def real_sample(rng: np.random.Generator):
     return img, heat, nmap, nmask, care
 
 
-REAL_SHARE = 0.5
+REAL_SHARE = 0.0  # share of self-made real labels (pseudo.py); 0 = off, they made the model worse
 
 
 def sample(seed: int):

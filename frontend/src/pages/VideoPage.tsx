@@ -19,9 +19,19 @@ const kept: {
   file: File | null;
   url: string | null;
   scramble: string;
+  solution: string;
+  jobId: string | null;
   result: VideoResult | null;
   edits: { moves: Move[]; start: number; end: number } | null;
-} = { file: null, url: null, scramble: "", result: null, edits: null };
+} = { file: null, url: null, scramble: "", solution: "", jobId: null, result: null, edits: null };
+
+/** Typed moves without // comments. */
+const stripComments = (text: string) =>
+  text
+    .split("\n")
+    .map((l) => l.split("//")[0])
+    .join(" ")
+    .trim();
 
 /** Hand the solve to the Analyze page (it reads this once on load). */
 export const ANALYZE_HANDOFF = "cubecam.analyze";
@@ -30,14 +40,15 @@ export function VideoPage() {
   const [file, setFile] = useState<File | null>(kept.file);
   const [url, setUrl] = useState<string | null>(kept.url);
   const [scramble, setScramble] = useState(kept.scramble);
+  const [solution, setSolution] = useState(kept.solution);
   const [errors, setErrors] = useState<string[]>([]);
   const [job, setJob] = useState<{ id: string; status: string; progress: number } | null>(null);
   const [result, setResult] = useState<VideoResult | null>(kept.result);
 
   useEffect(() => {
-    Object.assign(kept, { file, url, scramble, result });
+    Object.assign(kept, { file, url, scramble, solution, result });
     if (!result) kept.edits = null;
-  }, [file, url, scramble, result]);
+  }, [file, url, scramble, solution, result]);
 
   const pick = (f: File | undefined) => {
     if (!f) return;
@@ -55,7 +66,8 @@ export function VideoPage() {
     if (!file) return setErrors(["Choose a video of your solve first."]);
     if (!scramble.trim()) return setErrors(["Type the scramble you used, so Cube Cam knows where the solve starts."]);
     try {
-      const { id } = await api.uploadVideo(file, scramble);
+      const { id } = await api.uploadVideo(file, scramble, stripComments(solution));
+      kept.jobId = id;
       setJob({ id, status: "queued", progress: 0 });
     } catch (e) {
       setErrors((e as ApiError).errors ?? [String(e)]);
@@ -80,7 +92,7 @@ export function VideoPage() {
   }, [job]);
 
   if (result && url) {
-    return <VideoEditor key={url} url={url} result={result} onNew={() => { setResult(null); setJob(null); }} />;
+    return <VideoEditor key={url} url={url} result={result} jobId={kept.jobId} onNew={() => { setResult(null); setJob(null); }} />;
   }
 
   const busy = !!job && job.status !== "error";
@@ -89,8 +101,9 @@ export function VideoPage() {
       <section className="input" aria-labelledby="vid-h">
         <h1 id="vid-h">Analyze a solve video</h1>
         <p className="lede">
-          Upload a video of your solve and the scramble you used. Cube Cam makes a first guess of your moves from the
-          video; you check and fix them next to the video, then get the full analysis.
+          Upload a video of your solve with its scramble, and type the moves you did: Cube Cam times every move
+          from the video, so you get real splits, turning speed and pauses. Leave the moves out and it makes a rough
+          first guess instead.
         </p>
         <form
           className="an-form"
@@ -112,6 +125,18 @@ export function VideoPage() {
             autoCapitalize="off"
             disabled={busy}
           />
+          <label htmlFor="vid-solution">
+            Your moves <span className="optional">(recommended)</span>
+          </label>
+          <textarea
+            id="vid-solution"
+            value={solution}
+            onChange={(e) => setSolution(e.target.value)}
+            rows={6}
+            spellCheck={false}
+            placeholder={"z2 B U' R' U R' F L  // cross\nU L' U U L  // F2L 1\n…"}
+            disabled={busy}
+          />
           <div className="row-actions">
             <button type="submit" className="btn" disabled={busy}>
               {busy ? "Analyzing…" : "Analyze video"}
@@ -125,7 +150,7 @@ export function VideoPage() {
             </div>
             <p>
               {job.status === "tracking"
-                ? "Working out the moves…"
+                ? solution.trim() ? "Timing your moves…" : "Working out the moves…"
                 : job.status === "queued"
                   ? "Uploading…"
                   : `Reading the video… ${Math.round(job.progress * 100)}%`}
@@ -167,7 +192,11 @@ export function VideoPage() {
 
 // ---------------------------------------------------------------------------------------
 
-function VideoEditor({ url, result, onNew }: { url: string; result: VideoResult; onNew: () => void }) {
+function VideoEditor({ url, result, jobId, onNew }: { url: string; result: VideoResult; jobId: string | null; onNew: () => void }) {
+  const timed = result.mode === "timed";
+  const [disagree, setDisagree] = useState(result.disagreements ?? []);
+  const [retiming, setRetiming] = useState(false);
+  const [retimeError, setRetimeError] = useState<string | null>(null);
   const video = useRef<HTMLVideoElement>(null);
   const [now, setNow] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -332,6 +361,23 @@ function VideoEditor({ url, result, onNew }: { url: string; result: VideoResult;
     window.location.hash = "#/analyze";
   };
 
+  const retime = async () => {
+    if (!jobId) return;
+    setRetiming(true);
+    setRetimeError(null);
+    try {
+      const r = await api.retimeVideo(jobId, sorted.map((m) => m.move).join(" "));
+      setMoves(r.moves.map((m) => ({ ...m, id: nextId++ })));
+      setDisagree(r.disagreements ?? []);
+      if (r.start !== null) setStart(r.start);
+      if (r.end !== null) setEnd(r.end);
+    } catch (e) {
+      setRetimeError((e as ApiError).errors?.join(" ") ?? String(e));
+    } finally {
+      setRetiming(false);
+    }
+  };
+
   const lowConf = sorted.filter((m) => m.confidence < UNSURE).length;
   const verified = check?.solved;
   const firstBad = check?.first_mismatch ?? null;
@@ -396,7 +442,7 @@ function VideoEditor({ url, result, onNew }: { url: string; result: VideoResult;
               />
             </svg>
             <span className="vid-span" style={{ left: pct(start), width: pct(Math.max(0, end - start)) }} />
-            {check?.mismatches.map((b, i) => (
+            {(timed ? disagree : check?.mismatches ?? []).map((b, i) => (
               <span key={i} className="vid-bad" style={{ left: pct(b.t0), width: `max(3px, ${pct(b.t1 - b.t0)})` }} />
             ))}
             {sorted.map((m) => (
@@ -432,7 +478,30 @@ function VideoEditor({ url, result, onNew }: { url: string; result: VideoResult;
               </>
             )}
           </div>
-          {firstBad !== null && (
+          {timed && (
+            <p className="vid-note">
+              Each move is timed from the video using the moves you typed
+              {result.read_right ? `; ${Math.round(result.read_right * 100)}% of the stickers Cube Cam read fit them` : ""}.
+              Dashed moves happened between two readings, so their time is estimated.
+            </p>
+          )}
+          {timed && disagree.length > 0 && (
+            <p className="vid-note">
+              The video doesn&apos;t match your moves around{" "}
+              <button type="button" className="link" onClick={() => { video.current?.pause(); seek(disagree[0].t0); }}>
+                {fmtT(disagree[0].t0)}
+              </button>{" "}
+              (after move {disagree[0].move}){disagree.length > 1 ? `, and ${disagree.length - 1} more time${disagree.length > 2 ? "s" : ""} after that` : ""}.
+              Look just before it for a typo; if the moves are right, a few frames were misread.
+            </p>
+          )}
+          {jobId && (
+            <button type="button" className="btn-quiet" onClick={() => void retime()} disabled={retiming}>
+              {retiming ? "Timing…" : timed ? "Re-time from video" : "Time these moves from the video"}
+            </button>
+          )}
+          {retimeError && <p className="errors">{retimeError}</p>}
+          {!timed && firstBad !== null && (
             <p className="vid-note">
               The moves stop matching the video at{" "}
               <button type="button" className="link" onClick={() => { video.current?.pause(); seek(firstBad); }}>

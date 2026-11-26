@@ -44,6 +44,18 @@ BASE = {
 }
 
 
+# stickerless cubes: brighter, more vivid plastic
+BRIGHT = {
+    "W": (245, 246, 240),
+    "Y": (250, 236, 45),
+    "G": (70, 225, 95),
+    "B": (35, 125, 245),
+    "R": (245, 45, 70),
+    "O": (255, 140, 30),
+}
+STICKERLESS_SHARE = 0.4
+
+
 def random_rotation(rng: np.random.Generator) -> np.ndarray:
     q = rng.normal(size=4)
     q /= np.linalg.norm(q)
@@ -193,7 +205,8 @@ def render(rng: np.random.Generator, size: int = 256) -> tuple[np.ndarray, Label
     # pose and camera (x right, y down, z forward)
     R = random_rotation(rng)
     f = size * rng.uniform(0.9, 1.8)
-    target = size * (rng.uniform(0.06, 0.2) if rng.random() < 0.3 else rng.uniform(0.15, 0.8))
+    r_ = rng.random()
+    target = size * (rng.uniform(0.06, 0.2) if r_ < 0.25 else rng.uniform(0.8, 1.3) if r_ > 0.85 else rng.uniform(0.15, 0.8))
     z = f * 3.4 / target
     cx, cy = size / 2, size / 2
     px, py = rng.uniform(0.15, 0.85, 2) * size
@@ -206,12 +219,17 @@ def render(rng: np.random.Generator, size: int = 256) -> tuple[np.ndarray, Label
         return np.stack([f * pc[..., 0] / pc[..., 2] + cx, f * pc[..., 1] / pc[..., 2] + cy], axis=-1)
 
     # palette for this picture
+    stickerless = rng.random() < STICKERLESS_SHARE
     pal = {}
-    for k, (r_, g_, b_) in BASE.items():
+    for k, (r_, g_, b_) in (BRIGHT if stickerless else BASE).items():
         jitter = rng.normal(0, 12, 3)
         pal[k] = np.clip(np.array([b_, g_, r_], float) + jitter, 0, 255)
-    body = rng.uniform(8, 45) if rng.random() < 0.8 else rng.uniform(150, 240)  # black or white plastic
-    stick = rng.uniform(0.8, 0.95)
+    if stickerless:  # coloured plastic tiles nearly touching, thin dark gaps between pieces
+        body = rng.uniform(15, 70)
+        stick = rng.uniform(0.93, 0.985)
+    else:
+        body = rng.uniform(8, 45) if rng.random() < 0.8 else rng.uniform(150, 240)  # black or white plastic
+        stick = rng.uniform(0.8, 0.95)
     light = rng.normal(size=3)
     light[2] = -abs(light[2]) - 0.3  # mostly from the camera side
     light /= np.linalg.norm(light)

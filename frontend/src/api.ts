@@ -122,9 +122,13 @@ export type ScanResult = {
   bad_stickers: number[];
 };
 
-export type VideoMove = { move: string; t: number; confidence: number };
+export type VideoMove = { move: string; t: number; confidence: number; seen?: boolean };
 export type VideoView = { t0: number; t1: number; labels: string };
 export type VideoResult = {
+  /** "timed": your typed moves, timed from the video; "guessed": moves guessed from the video */
+  mode?: "timed" | "guessed";
+  disagreements?: { t0: number; t1: number; move: number }[];
+  read_right?: number;
   scramble: string;
   fps: number;
   duration: number;
@@ -222,12 +226,14 @@ export const api = {
     return call<FaceRead>("/scan/face", f);
   },
   classifyScan: (faces: Partial<Record<string, string[]>>) => call<ScanResult>("/scan/classify", { faces }),
-  uploadVideo: (file: File, scramble: string) => {
+  uploadVideo: (file: File, scramble: string, solution = "") => {
     const f = new FormData();
     f.append("video", file, file.name);
     f.append("scramble", scramble);
+    f.append("solution", solution);
     return call<{ id: string }>("/video", f);
   },
+  retimeVideo: (id: string, solution: string) => call<VideoResult>(`/video/${id}/align`, { solution }),
   videoJob: (id: string) => call<VideoJob>(`/video/${id}`),
   checkVideo: (scramble: string, moves: { move: string; t: number }[], views: VideoView[]) =>
     call<VideoCheck>("/video/check", { scramble, moves, views }),

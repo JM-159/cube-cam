@@ -16,27 +16,30 @@ of your moves from the video, you check and fix them next to the video, then get
 
 ## Analyze a solve video
 
-On the **Solve video** page, choose a video of one solve and type the scramble.
+On the **Solve video** page, choose a video of one solve, type the scramble and, ideally, the moves
+you did (`//` comments are fine).
 
-1. Cube Cam reads the video on the server: on every frame where the cube is at rest it reads the
-   face towards the camera and the top face, then a search works out which turns explain how those
-   faces changed, starting from the scramble. This takes about as long as the video.
-2. The editor shows the video, a timeline and a 3D cube that follows the guessed moves, held the way
-   you held it. Moves the search was unsure of are dashed. Pick a move to jump to it; insert,
-   replace or delete moves, or edit them all as text.
-3. Every change is checked: **Solved state verified** when the moves solve the scramble, and if the
-   moves disagree with the video, the time where they stop matching.
-4. Set where the solve starts and ends, then **Analyze this solve** opens the analysis with the times.
+1. **With your moves** (recommended): Cube Cam reads the cube in every frame with its sticker model
+   and lines your moves up with what it sees, so every move gets a time from the video: real
+   splits, turning speed, pauses and look-ahead. It says how well the video fits your moves and
+   where it stops matching (usually a typo just before that point). Tested on two real hand-held
+   recordings with known moves: 92-95% of the stickers read fit, and the steps are placed in time
+   correctly.
+2. **Without moves**: Cube Cam guesses the moves from the video. With a camera straight in front
+   it works on drawn test videos; on real hand-held recordings the guess is rough.
+3. The editor shows the video, a timeline and a 3D cube that follows the moves. Pick a move to jump
+   to it; insert, replace or delete moves, or edit them all as text, then **Re-time from video**
+   (no need to upload again while the server keeps the readings).
+4. Every change is checked (**Solved state verified** when the moves solve the scramble). Set where
+   the solve starts and ends, then **Analyze this solve** opens the full analysis with the times.
 
-Filming tips: camera still, in front of the cube and a little above it; scramble with white on top
-and green in front; even light; short pauses help. Browsers play H.264 video (on an iPhone choose
+Filming tips: cube held up in front of the camera, the scramble done with white on top and green in
+front, a moment still before you start; even light. Browsers play H.264 video (on an iPhone choose
 Camera › Formats › Most Compatible). The video is deleted from the server as soon as it has been read.
 
-How well it works: on drawn test videos (front and top faces visible, hands covering part of the
-front, 2.5 to 5 turns a second) the first guess solved the cube in 12 of 15 videos, most of them
-move for move. It hasn't been tried on real recordings yet. Fast solving with no pauses between
-turns, hands hiding most of the front, or a camera that only sees one face make it weaker; the
-editor is there for those parts.
+The sticker model lives in `backend/data/models/stickers.pt` (not in git). Train it with
+`python -m cubecam.tracking.train --steps 15000` from `backend/` (about 75 minutes on an RTX 2050);
+without it, Cube Cam falls back to a reader that only works with the camera straight in front.
 
 ## Scan your cube with the camera
 
@@ -145,11 +148,12 @@ backend/cubecam/cube/       cube model, notation, validation, rotations
 backend/cubecam/solvers/    shortest (two-phase) and CFOP (cross, f2l, ll, solver)
 backend/cubecam/algs/       algorithm files, library loader, checker
 backend/cubecam/analysis/   solve analysis: parse, phases, coach (tips + score), example
+backend/cubecam/tracking/   sticker model: practice pictures, model, training, detection, faces
 backend/cubecam/vision/     camera scan: faces (find the grid, read colours, top face), colors
                             (classify, repair), synth (drawn test pictures)
                             solve video: video (frames -> observations), tracker (beam search for
                             the moves), jobs (background analysis, checking edits), render3d
-                            (drawn test videos)
+                            (drawn test videos), align (time typed moves), joint (experimental hand-held tracker)
 backend/cubecam/api/        FastAPI routes
 frontend/src/               React app (net editor, camera scanner, 3D player via cubing.js, solution view)
 ```
