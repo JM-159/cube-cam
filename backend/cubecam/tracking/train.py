@@ -51,10 +51,10 @@ _REAL = None
 
 
 def _real():
-    """Labels made from real videos (pseudo.py), if any."""
+    """Labels made from real videos (verified.py, or pseudo.py), if any."""
     global _REAL
     if _REAL is None:
-        path = os.path.join(os.path.dirname(__file__), "..", "..", "data", "pseudo", "labels.npz")
+        path = os.environ.get("CUBECAM_REAL_LABELS") or os.path.join(os.path.dirname(__file__), "..", "..", "data", "pseudo", "labels.npz")
         _REAL = dict(np.load(path, allow_pickle=True)) if os.path.exists(path) else {}
     return _REAL
 
@@ -110,7 +110,9 @@ def real_sample(rng: np.random.Generator):
     return img, heat, nmap, nmask, care
 
 
-REAL_SHARE = 0.0  # share of self-made real labels (pseudo.py); 0 = off, they made the model worse
+# share of real labels per batch.  Self-made labels (pseudo.py) made the model worse, so it is
+# 0 unless --real-share is given (used with labels checked against typed solves, verified.py)
+REAL_SHARE = float(os.environ.get("CUBECAM_REAL_SHARE", "0"))
 
 
 def sample(seed: int):
@@ -225,14 +227,25 @@ def main() -> None:
     ap.add_argument("--lr", type=float, default=2e-3)
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--resume", action="store_true")
+    ap.add_argument("--init", help="start from this model file instead of from scratch")
+    ap.add_argument("--out", default="stickers.pt", help="file name in data/models")
+    ap.add_argument("--real", help="real labels (.npz from verified.py) to mix in")
+    ap.add_argument("--real-share", type=float, default=0.0, help="share of each batch taken from --real")
     args = ap.parse_args()
+    global REAL_SHARE
+    if args.real:
+        os.environ["CUBECAM_REAL_LABELS"] = os.path.abspath(args.real)  # seen by the loader workers too
+        os.environ["CUBECAM_REAL_SHARE"] = str(args.real_share)
+        REAL_SHARE = args.real_share
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     torch.backends.cudnn.benchmark = True
     os.makedirs(MODELS, exist_ok=True)
-    path = os.path.abspath(os.path.join(MODELS, "stickers.pt"))
+    path = os.path.abspath(os.path.join(MODELS, args.out))
     model = StickerNet().to(device)
-    if args.resume and os.path.exists(path):
+    if args.init:
+        model.load_state_dict(torch.load(args.init, map_location=device)["model"])
+    elif args.resume and os.path.exists(path):
         model.load_state_dict(torch.load(path, map_location=device)["model"])
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=args.lr, total_steps=args.steps, pct_start=0.05)

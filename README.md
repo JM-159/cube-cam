@@ -37,9 +37,17 @@ Filming tips: cube held up in front of the camera, the scramble done with white 
 front, a moment still before you start; even light. Browsers play H.264 video (on an iPhone choose
 Camera › Formats › Most Compatible). The video is deleted from the server as soon as it has been read.
 
-The sticker model is `backend/data/models/stickers.pt` (in git, 4.8 MB, trained only on drawn cubes).
-To retrain it, run `python -m cubecam.tracking.train --steps 15000` from `backend/` (about 75 minutes on
-an RTX 2050). Without it, Cube Cam falls back to a reader that only works with the camera straight in front.
+The sticker model is `backend/data/models/stickers.pt` (in git, 4.8 MB). It is trained on drawn cubes,
+then fine-tuned on frames of real solve videos whose colours were checked against the solver's typed
+moves:
+
+    python -m cubecam.tracking.train --steps 15000                       # drawn cubes, ~75 min on an RTX 2050
+    python -m cubecam.tracking.verified cases.json --out data/pseudo/verified.npz
+    python -m cubecam.tracking.train --steps 4000 --lr 5e-4 --init data/models/stickers.pt         --out stickers_new.pt --real data/pseudo/verified.npz --real-share 0.3   # ~20 min
+
+`cases.json` lists `{"video", "scramble", "solution"}` for each video. The checked frames show the
+person's room, so `data/pseudo/` stays out of git. Without a model, Cube Cam falls back to a reader that
+only works with the camera straight in front.
 
 ## Scan your cube with the camera
 

@@ -41,6 +41,7 @@ class Alignment:
     read_right: float      # share of stickers that fit the typed moves where they were seen
     start: float | None    # first turn
     end: float | None      # last turn
+    path: list[tuple[float, float, int]] | None = None  # each reading (from, to, moves done by then)
 
 
 class AlignError(ValueError):
@@ -153,4 +154,5 @@ def align(scramble: str, solution: str, observations: list[Observation], duratio
         round(right, 3),
         turns[0].t if turns else None,
         turns[-1].t if turns else None,
+        [(v.t0, v.t1, int(p)) for v, p in zip(held, path)],
     )

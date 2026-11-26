@@ -44,3 +44,12 @@ def test_faces_from_true_stickers_match_one_way_of_holding():
         t = np.array([p[1] for p in pairs])
         ok += any((r[a] == t).all() for r in R)
     assert ok / total > 0.75
+
+
+def test_checked_labels_only_trust_frames_near_readings():
+    from cubecam.tracking.verified import MAX_GAP_MOVES, _candidates
+
+    path = [(1.0, 1.1, 0), (2.0, 2.1, 3), (3.0, 3.1, 3 + MAX_GAP_MOVES + 1)]
+    assert _candidates(1.5, path) == [0, 1, 2, 3]  # between two readings: any count in between
+    assert _candidates(2.0, path) == [3]
+    assert _candidates(2.5, path) is None  # too many moves unaccounted for
