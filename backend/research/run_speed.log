@@ -1,0 +1,18 @@
+3 {'frames_read': 1222, 'detected': 10.82, 'kept': 5.52, 'lost10': 0.182, 'readings': 797, 'stickers_per_reading': 7.39, 'faces_per_reading': 1.35, 'err_settled': 0.068, 'err_midturn': 0.089, 'n_settled': 418, 'n_midturn': 463, 'fit_typed': 0.918, 'moves_seen': 70, 'moves': 73, 'read_s': 43.4}
+4 {'frames_read': 1263, 'detected': 6.69, 'kept': 2.61, 'lost10': 0.413, 'readings': 536, 'stickers_per_reading': 5.88, 'faces_per_reading': 1.08, 'err_settled': 0.046, 'err_midturn': 0.071, 'n_settled': 364, 'n_midturn': 192, 'fit_typed': 0.951, 'moves_seen': 44, 'moves': 84, 'read_s': 43.4}
+5 {'frames_read': 850, 'detected': 5.78, 'kept': 1.99, 'lost10': 0.281, 'readings': 245, 'stickers_per_reading': 5.86, 'faces_per_reading': 1.16, 'err_settled': 0.092, 'err_midturn': 0.109, 'n_settled': 167, 'n_midturn': 123, 'fit_typed': 0.895, 'moves_seen': 38, 'moves': 82, 'read_s': 31.5}
+6 {'frames_read': 1464, 'detected': 8.81, 'kept': 3.71, 'lost10': 0.299, 'readings': 711, 'stickers_per_reading': 6.59, 'faces_per_reading': 1.16, 'err_settled': 0.055, 'err_midturn': 0.072, 'n_settled': 495, 'n_midturn': 310, 'fit_typed': 0.938, 'moves_seen': 69, 'moves': 109, 'read_s': 54.0}
+7 {'frames_read': 1071, 'detected': 11.61, 'kept': 6.25, 'lost10': 0.134, 'readings': 805, 'stickers_per_reading': 7.32, 'faces_per_reading': 1.39, 'err_settled': 0.073, 'err_midturn': 0.108, 'n_settled': 481, 'n_midturn': 401, 'fit_typed': 0.907, 'moves_seen': 64, 'moves': 82, 'read_s': 57.6}
+8 {'frames_read': 1138, 'detected': 11.5, 'kept': 4.38, 'lost10': 0.311, 'readings': 587, 'stickers_per_reading': 7.45, 'faces_per_reading': 1.38, 'err_settled': 0.076, 'err_midturn': 0.117, 'n_settled': 316, 'n_midturn': 337, 'fit_typed': 0.906, 'moves_seen': 57, 'moves': 79, 'read_s': 74.0}
+# Metrics: tonemap+faces+colourpick+speed
+
+| sample | detected | kept | lost10 | stickers_per_reading | faces_per_reading | readings | err_settled | err_midturn | fit_typed | moves_seen | read_s |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 3 | 10.82 | 5.52 | 0.182 | 7.39 | 1.35 | 797 | 0.068 | 0.089 | 0.918 | 70/73 | 43.4 |
+| 4 | 6.69 | 2.61 | 0.413 | 5.88 | 1.08 | 536 | 0.046 | 0.071 | 0.951 | 44/84 | 43.4 |
+| 5 | 5.78 | 1.99 | 0.281 | 5.86 | 1.16 | 245 | 0.092 | 0.109 | 0.895 | 38/82 | 31.5 |
+| 6 | 8.81 | 3.71 | 0.299 | 6.59 | 1.16 | 711 | 0.055 | 0.072 | 0.938 | 69/109 | 54.0 |
+| 7 | 11.61 | 6.25 | 0.134 | 7.32 | 1.39 | 805 | 0.073 | 0.108 | 0.907 | 64/82 | 57.6 |
+| 8 | 11.5 | 4.38 | 0.311 | 7.45 | 1.38 | 587 | 0.076 | 0.117 | 0.906 | 57/79 | 74.0 |
+| **mean** | 9.2 | 4.08 | 0.27 | 6.75 | 1.25 | 614 | 0.0683 | 0.0943 | 0.919 |  | 50.6 |
+written to D:/Claude/Cube Cam/Sample Video/scans\runs\2026-12-04_0955_tonemap+faces+colourpick+speed

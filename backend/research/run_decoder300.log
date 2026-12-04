@@ -1,0 +1,1 @@
+3 {'replays_solved': False, 'joined': False, 'turns': 55, 'typed_turns': 59, 'edit_distance': 14, 'agreement': 0.763, 'diverges_at_turn': 25, 'views': 298, 'runtime_s': 272.6, 'bridge': None}

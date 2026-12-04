@@ -1,0 +1,6 @@
+3 {'replays_solved': True, 'joined': True, 'turns': 59, 'typed_turns': 59, 'edit_distance': 0, 'agreement': 1.0, 'diverges_at_turn': 59, 'views': 314, 'runtime_s': 176.5, 'bridge': 0, 'closest_stickers_apart': None}
+4 {'replays_solved': False, 'joined': False, 'turns': 14, 'typed_turns': 69, 'edit_distance': 61, 'agreement': 0.116, 'diverges_at_turn': 5, 'views': 129, 'runtime_s': 319.8, 'bridge': None, 'closest_stickers_apart': (23, 51)}
+5 {'replays_solved': False, 'joined': False, 'turns': 15, 'typed_turns': 57, 'edit_distance': 49, 'agreement': 0.14, 'diverges_at_turn': 0, 'views': 93, 'runtime_s': 162.3, 'bridge': None, 'closest_stickers_apart': (25, 69)}
+6 {'replays_solved': False, 'joined': False, 'turns': 39, 'typed_turns': 79, 'edit_distance': 50, 'agreement': 0.367, 'diverges_at_turn': 7, 'views': 247, 'runtime_s': 252.2, 'bridge': None, 'closest_stickers_apart': (21, 204)}
+7 {'replays_solved': False, 'joined': False, 'turns': 56, 'typed_turns': 75, 'edit_distance': 47, 'agreement': 0.373, 'diverges_at_turn': 16, 'views': 285, 'runtime_s': 177.5, 'bridge': None, 'closest_stickers_apart': (19, 259)}
+8 {'replays_solved': False, 'joined': False, 'turns': 42, 'typed_turns': 65, 'edit_distance': 30, 'agreement': 0.538, 'diverges_at_turn': 28, 'views': 267, 'runtime_s': 155.3, 'bridge': None, 'closest_stickers_apart': (17, 234)}

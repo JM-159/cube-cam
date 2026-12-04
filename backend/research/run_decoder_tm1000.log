@@ -1,0 +1,2 @@
+8 {'replays_solved': False, 'joined': False, 'turns': 34, 'typed_turns': 65, 'edit_distance': 32, 'agreement': 0.508, 'diverges_at_turn': 28, 'views': 267, 'runtime_s': 493.2, 'bridge': None, 'closest_stickers_apart': (15, 200)}
+7 {'replays_solved': False, 'joined': False, 'turns': 38, 'typed_turns': 75, 'edit_distance': 60, 'agreement': 0.2, 'diverges_at_turn': 3, 'views': 285, 'runtime_s': 598.8, 'bridge': None, 'closest_stickers_apart': (22, 58)}
