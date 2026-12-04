@@ -18,6 +18,7 @@ from ..cube.notation import count_moves, count_rotations, fmt, parse, simplify
 from ..cube.rotations import down_rotation, to_frame
 from ..solvers.cfop.cross import cross_distance, solve_cross
 from ..solvers.cfop.f2l import pair_options, rotation_to, search_pair, slot_at
+from ..solvers.cfop.f2l_optimal import hand_friendly, slot_done, solve_pair
 from ..solvers.cfop.solver import solve_cfop
 from .parse import parse_solution
 from .phases import Phases, Segment, split, status
@@ -68,37 +69,46 @@ def _cross_alt(state: Cube, color: str):
 
 
 def _pair_alt(state: Cube, color: str, pair, lib: Library):
-    """Shortest checked way to insert this pair: library algorithm or trigger search."""
+    """Shortest checked way to insert this pair: library algorithm, trigger search, or the
+    hand-friendly R/U solution from a full search (f2l_optimal).  Also says how few turns the
+    pair needs at the very least (``fewest``)."""
     rot = down_rotation(state, color)
     c2 = state.move(rot) if rot else state
-    cands = []  # (moves in c2 frame, case_id, case_name)
+    cands = []  # (moves in c2 frame, case_id, case_name, label)
     for cost, step, _ in pair_options(c2, frozenset(pair), lib):
-        cands.append((step.moves, step.case_id, step.case_name))
+        cands.append((step.moves, step.case_id, step.case_name, None))
     target = slot_at(c2, frozenset(pair))
     for home in ("FR", "FL"):
         r = rotation_to(target, home)
         c3 = c2.move(r) if r else c2
         found = search_pair(c3, home)
         if found is not None:
-            cands.append((simplify(([r] if r else []) + found), None, None))
+            cands.append((simplify(([r] if r else []) + found), None, None, "Found by search"))
+    keep = {s for s in ("FR", "FL", "BL", "BR") if s != target and slot_done(c2, s)}
+    shortest = solve_pair(c2, target, keep=keep)
+    if shortest is not None:
+        hand = hand_friendly(c2, target, keep, len(shortest))
+        if hand is not None:
+            cands.append((hand, None, None, "Hand-friendly (R and U turns)" if all(m[0] in "RUy" for m in hand) else "Hand-friendly"))
     if not cands:
         return None
     before = status(state, color).slots
     best = None
-    for mv, cid, cname in cands:
+    for mv, cid, cname, label in cands:
         alt = to_frame(mv, rot)
         after = status(state.move(alt), color)
         if not (after.cross and frozenset(pair) in after.slots and before <= after.slots):
             continue
         key = (count_moves(alt), count_rotations(alt), cid is None)
         if best is None or key < best[0]:
-            best = (key, alt, cid, cname)
+            best = (key, alt, cid, cname, label)
     if best is None:
         return None
-    _, alt, cid, cname = best
-    lib_case = next(((c, n) for _, c, n in cands if c), (None, None))
+    _, alt, cid, cname, label = best
+    lib_case = next(((c, n) for _, c, n, _ in cands if c), (None, None))
     return {"moves": alt, "move_count": count_moves(alt), "verified": True,
-            "label": cid or "Found by search", "case_id": cid or lib_case[0], "case_name": cname or lib_case[1]}
+            "label": cid or label or "Found by search", "case_id": cid or lib_case[0], "case_name": cname or lib_case[1],
+            "fewest": None if shortest is None else len(shortest)}
 
 
 def _ll_alt(state: Cube, color: str, which: str, lib: Library):
@@ -339,10 +349,12 @@ def _tips(ph: Phases, phases: list[dict], pauses, scrambled: Cube, color, n_move
         alt = p["alternative"]
         if alt and alt["verified"] and p["move_count"] - alt["move_count"] >= R["pair_extra_moves"]:
             diff = p["move_count"] - alt["move_count"]
-            case = f" ({alt['label']})" if alt.get("case_id") else ""
+            case = f" ({alt['case_id']})" if alt.get("case_id") else ""
+            fewest = alt.get("fewest")
+            least = f" (the fewest possible is {fewest}, with harder turns)" if fewest and fewest < alt["move_count"] else ""
             add("pair", p["title"], f"Shorter {p['title'].lower()}",
                 f"This {p['pairs'][0]} pair took {p['move_count']} moves; this case{case} can be solved in "
-                f"{alt['move_count']}: {fmt(alt['moves'])}.", diff, alt=fmt(alt["moves"]))
+                f"{alt['move_count']}: {fmt(alt['moves'])}{least}.", diff, alt=fmt(alt["moves"]))
 
     # look-ahead in F2L
     if solve_time:

@@ -3,14 +3,14 @@
   "configurations": [
     {
       "name": "backend",
-      "runtimeExecutable": "D:\\Cube Cam\\backend\\.venv\\Scripts\\python.exe",
-      "runtimeArgs": ["-m", "uvicorn", "--app-dir", "D:\\Cube Cam\\backend", "cubecam.api.main:app", "--host", "127.0.0.1", "--port", "8000"],
+      "runtimeExecutable": "D:\\Claude\\Cube Cam\\backend\\.venv\\Scripts\\python.exe",
+      "runtimeArgs": ["-m", "uvicorn", "--app-dir", "D:\\Claude\\Cube Cam\\backend", "cubecam.api.main:app", "--host", "127.0.0.1", "--port", "8000"],
       "port": 8000
     },
     {
       "name": "frontend",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "D:\\Cube Cam\\frontend", "run", "dev"],
+      "runtimeArgs": ["--prefix", "D:\\Claude\\Cube Cam\\frontend", "run", "dev"],
       "port": 5173
     }
   ]

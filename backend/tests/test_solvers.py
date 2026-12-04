@@ -160,3 +160,23 @@ def test_supabase_rows_become_cases():
     ]
     t = to_sets(rows)["PLL"]["cases"]
     assert len(t) == 1 and len(t[0]["algs"]) == 2 and t[0]["preferred"] == 1
+
+
+def test_f2l_pair_fewest_turns_and_hand_friendly():
+    from cubecam.cube.model import SOLVED_COLORS, Cube
+    from cubecam.cube.notation import count_moves, parse
+    from cubecam.solvers.cfop.f2l_optimal import hand_friendly, slot_done, solve_pair
+
+    cube = Cube(SOLVED_COLORS).move(parse("R U' R'"))  # FR pair taken out with R U R'
+    keep = {"FL", "BL", "BR"}
+    assert all(slot_done(cube, s) for s in keep) and not slot_done(cube, "FR")
+    best = solve_pair(cube, "FR", keep=keep)
+    assert best is not None and len(best) == 3 and cube.move(best).is_solved()
+    # two pairs out: FR is solved while the other solved slots stay
+    stuck = Cube(SOLVED_COLORS).move(parse("R U R' L' U' L"))
+    sol = solve_pair(stuck, "FR", keep={"BL", "BR"})
+    after = stuck.move(sol)
+    assert slot_done(after, "FR") and slot_done(after, "BL") and slot_done(after, "BR")
+    hand = hand_friendly(cube, "FR", keep, len(best))
+    assert hand is not None and all(m[0] in "RUy" for m in hand) and count_moves(hand) <= len(best) + 2
+    assert cube.move(hand).relative() == Cube(SOLVED_COLORS).relative()

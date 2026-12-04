@@ -1992,3 +1992,24 @@ h3 {
 .vid-ll strong {
   color: var(--ink);
 }
+
+/* ---------- marking the solve (video page) ---------- */
+.mark {
+  display: grid;
+  gap: 10px;
+}
+.mark-bar {
+  position: relative;
+  height: 14px;
+  border-radius: 7px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.mark-span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgb(0 155 72 / 0.18);
+  border-inline: 2px solid var(--G);
+}

@@ -24,7 +24,21 @@ const kept: {
   jobId: string | null;
   result: VideoResult | null;
   edits: { moves: Move[]; start: number; end: number } | null;
-} = { file: null, url: null, scramble: "", solution: "", jobId: null, result: null, edits: null };
+  uploadId: string | null;
+  marks: { start: number | null; end: number | null };
+} = {
+  file: null,
+  url: null,
+  scramble: "",
+  solution: "",
+  jobId: null,
+  result: null,
+  edits: null,
+  uploadId: null,
+  marks: { start: null, end: null },
+};
+
+type Prepared = { id: string; status: "uploading" | "preparing" | "ready" | "error"; progress: number; duration: number | null };
 
 /** Typed moves without // comments. */
 const stripComments = (text: string) =>
@@ -45,29 +59,70 @@ export function VideoPage() {
   const [errors, setErrors] = useState<string[]>([]);
   const [job, setJob] = useState<{ id: string; status: string; progress: number } | null>(null);
   const [result, setResult] = useState<VideoResult | null>(kept.result);
+  const [prepared, setPrepared] = useState<Prepared | null>(
+    kept.uploadId ? { id: kept.uploadId, status: "ready", progress: 1, duration: null } : null,
+  );
+  const [marks, setMarks] = useState(kept.marks);
 
   useEffect(() => {
-    Object.assign(kept, { file, url, scramble, solution, result });
+    Object.assign(kept, { file, url, scramble, solution, result, marks });
     if (!result) kept.edits = null;
-  }, [file, url, scramble, solution, result]);
+  }, [file, url, scramble, solution, result, marks]);
 
-  const pick = (f: File | undefined) => {
+  // upload as soon as a video is chosen: the server makes a copy every browser can play
+  const pick = async (f: File | undefined) => {
     if (!f) return;
-    if (url) URL.revokeObjectURL(url);
     kept.edits = null;
+    kept.uploadId = null;
     setFile(f);
-    setUrl(URL.createObjectURL(f));
+    setUrl(null);
     setResult(null);
     setJob(null);
     setErrors([]);
+    setMarks({ start: null, end: null });
+    setPrepared({ id: "", status: "uploading", progress: 0, duration: null });
+    try {
+      const { id } = await api.prepareVideo(f);
+      setPrepared({ id, status: "preparing", progress: 0, duration: null });
+    } catch (e) {
+      setPrepared(null);
+      setErrors((e as ApiError).errors ?? [String(e)]);
+    }
   };
+
+  // wait for the playable copy
+  useEffect(() => {
+    if (!prepared || prepared.status !== "preparing") return;
+    const t = window.setTimeout(async () => {
+      try {
+        const p = await api.preparedVideo(prepared.id);
+        if (p.status === "error") {
+          setErrors([p.error ?? "The video couldn't be prepared."]);
+          setPrepared(null);
+          return;
+        }
+        setPrepared({ id: p.id, status: p.status, progress: p.progress, duration: p.duration });
+        if (p.status === "ready") {
+          kept.uploadId = p.id;
+          setUrl(api.preparedVideoUrl(p.id));
+        }
+      } catch (e) {
+        setErrors((e as ApiError).errors ?? [String(e)]);
+        setPrepared(null);
+      }
+    }, 600);
+    return () => window.clearTimeout(t);
+  }, [prepared]);
 
   const start = async () => {
     setErrors([]);
-    if (!file) return setErrors(["Choose a video of your solve first."]);
+    if (!file && !kept.uploadId) return setErrors(["Choose a video of your solve first."]);
+    if (!prepared || prepared.status !== "ready") return setErrors(["Wait until the video is ready, then mark the solve."]);
     if (!scramble.trim()) return setErrors(["Type the scramble you used, so Cube Cam knows where the solve starts."]);
+    if (marks.start !== null && marks.end !== null && marks.end <= marks.start)
+      return setErrors(["The solve has to end after it starts. Mark the start and end again."]);
     try {
-      const { id } = await api.uploadVideo(file, scramble, stripComments(solution));
+      const { id } = await api.analyzePrepared(prepared.id, scramble, stripComments(solution), marks.start, marks.end);
       kept.jobId = id;
       setJob({ id, status: "queued", progress: 0 });
     } catch (e) {
@@ -114,7 +169,7 @@ export function VideoPage() {
           }}
         >
           <label htmlFor="vid-file">Video</label>
-          <input id="vid-file" type="file" accept="video/*" onChange={(e) => pick(e.target.files?.[0])} disabled={busy} />
+          <input id="vid-file" type="file" accept="video/*,.mov" onChange={(e) => void pick(e.target.files?.[0])} disabled={busy} />
           <label htmlFor="vid-scramble">Scramble</label>
           <input
             id="vid-scramble"
@@ -172,18 +227,32 @@ export function VideoPage() {
             <li>Scramble with white on top and green in front, as the scramble is written.</li>
             <li>Even light, no shine on the stickers, and the cube large in the picture.</li>
             <li>Hold still for a moment before and after the solve; short pauses help the reading.</li>
-            <li>On an iPhone, set Camera › Formats to Most Compatible so the browser can play the video.</li>
+            <li>Send the original file (from WhatsApp, as a Document) so it isn&apos;t shrunk. Any phone video works: Cube Cam makes a copy your browser can play.</li>
           </ul>
-          <p className="note">The video goes to the Cube Cam server on this computer and is deleted as soon as it has been read.</p>
+          <p className="note">
+            The video goes to the Cube Cam server on this computer. The original is deleted once the playable copy is
+            made; the copy is deleted when the server restarts or after 20 newer videos.
+          </p>
         </details>
       </section>
       <div className="output">
-        {url ? (
-          <video className="vid-preview" src={url} controls muted playsInline />
+        {url && prepared?.status === "ready" ? (
+          <SolveMarker url={url} marks={marks} onMarks={setMarks} disabled={busy} />
+        ) : prepared && (prepared.status === "uploading" || prepared.status === "preparing") ? (
+          <div className="vid-progress" role="status">
+            <div className="vid-bar">
+              <i style={{ width: `${Math.round(prepared.progress * 100)}%` }} />
+            </div>
+            <p>
+              {prepared.status === "uploading"
+                ? "Uploading the video…"
+                : `Making a copy your browser can play… ${Math.round(prepared.progress * 100)}%`}
+            </p>
+          </div>
         ) : (
           <div className="empty">
             <h2>No video yet</h2>
-            <p>Choose a video of one solve, from the scramble being finished to the cube solved.</p>
+            <p>Choose a video of one solve. Then mark where your first turn starts and where the cube is solved.</p>
           </div>
         )}
       </div>
@@ -192,6 +261,113 @@ export function VideoPage() {
 }
 
 // ---------------------------------------------------------------------------------------
+
+/** Play the video and mark the solve: where the first turn starts and where the cube is solved. */
+function SolveMarker({
+  url,
+  marks,
+  onMarks,
+  disabled,
+}: {
+  url: string;
+  marks: { start: number | null; end: number | null };
+  onMarks: (m: { start: number | null; end: number | null }) => void;
+  disabled: boolean;
+}) {
+  const video = useRef<HTMLVideoElement>(null);
+  const [now, setNow] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const frame = 1 / 30;
+  const seek = (t: number) => {
+    const v = video.current;
+    if (!v) return;
+    v.pause();
+    v.currentTime = Math.max(0, Math.min(duration || t, t));
+  };
+  const pct = (t: number) => `${duration ? (100 * t) / duration : 0}%`;
+  return (
+    <div className="mark">
+      <video
+        ref={video}
+        className="vid-preview"
+        src={url}
+        controls
+        muted
+        playsInline
+        onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
+        onTimeUpdate={(e) => setNow(e.currentTarget.currentTime)}
+        onSeeked={(e) => setNow(e.currentTarget.currentTime)}
+        onError={() => setFailed(true)}
+      />
+      {failed && <p className="errors">The browser can&apos;t play this video. Try another browser, or upload it again.</p>}
+      <div className="vid-controls">
+        <button type="button" className="btn-quiet" onClick={() => seek(now - frame)} aria-label="Back one frame">
+          ‹ Frame
+        </button>
+        <button type="button" className="btn-quiet" onClick={() => seek(now + frame)} aria-label="Forward one frame">
+          Frame ›
+        </button>
+        <span className="vid-time">{fmtT(now)}</span>
+      </div>
+      <div className="mark-bar" aria-hidden="true">
+        {marks.start !== null && (
+          <span
+            className="mark-span"
+            style={{ left: pct(marks.start), width: pct(Math.max(0, (marks.end ?? duration) - marks.start)) }}
+          />
+        )}
+        <span className="vid-head-line" style={{ left: pct(now) }} />
+      </div>
+      <div className="vid-marks">
+        <button type="button" className="btn" onClick={() => onMarks({ ...marks, start: Number(now.toFixed(3)) })} disabled={disabled}>
+          Solve starts here
+        </button>
+        <button type="button" className="btn" onClick={() => onMarks({ ...marks, end: Number(now.toFixed(3)) })} disabled={disabled}>
+          Solve ends here
+        </button>
+        {(marks.start !== null || marks.end !== null) && (
+          <button type="button" className="btn-quiet" onClick={() => onMarks({ start: null, end: null })} disabled={disabled}>
+            Clear marks
+          </button>
+        )}
+      </div>
+      <p className="vid-note">
+        {marks.start === null && marks.end === null ? (
+          <>
+            Optional, and it helps: pause on the frame where your first turn starts and press <strong>Solve starts here</strong>, then
+            on the frame where the cube is solved and press <strong>Solve ends here</strong>. Cube Cam then reads only the solve
+            and ignores inspection.
+          </>
+        ) : (
+          <>
+            Solve from{" "}
+            {marks.start !== null ? (
+              <button type="button" className="link" onClick={() => seek(marks.start!)}>
+                {fmtT(marks.start)}
+              </button>
+            ) : (
+              "the start of the video"
+            )}{" "}
+            to{" "}
+            {marks.end !== null ? (
+              <button type="button" className="link" onClick={() => seek(marks.end!)}>
+                {fmtT(marks.end)}
+              </button>
+            ) : (
+              "the end of the video"
+            )}
+            {marks.start !== null && marks.end !== null && marks.end > marks.start
+              ? ` (${(marks.end - marks.start).toFixed(2)} s).`
+              : marks.start !== null && marks.end !== null
+                ? ". The end is before the start: mark them again."
+                : "."}
+          </>
+        )}
+      </p>
+    </div>
+  );
+}
 
 function VideoEditor({ url, result, jobId, onNew }: { url: string; result: VideoResult; jobId: string | null; onNew: () => void }) {
   const timed = result.mode === "timed";

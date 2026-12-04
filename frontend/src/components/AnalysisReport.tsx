@@ -263,6 +263,8 @@ export function AnalysisReport({ a }: { a: Analysis }) {
                     {phase.alternative.label}
                     {phase.alternative.verified ? ", checked on your cube." : "."}
                     {phase.alternative.move_count >= phase.move_count && " Your way was already as short."}
+                    {phase.alternative.fewest != null && phase.alternative.fewest < phase.alternative.move_count &&
+                      ` The fewest possible is ${phase.alternative.fewest}, with harder turns.`}
                   </p>
                 </div>
               )}

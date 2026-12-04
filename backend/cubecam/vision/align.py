@@ -17,7 +17,7 @@ import numpy as np
 
 from ..cube.model import SOLVED_COLORS, Cube
 from ..cube.notation import fmt, parse
-from .tracker import LETTERS, _rotations, colour_costs
+from .tracker import LETTERS, _rotations, colour_costs_picked as colour_costs
 from .video import Observation
 
 STEP_COST = 0.02     # small cost per move passed, so progress isn't rushed
@@ -132,7 +132,8 @@ def align(
     cap = np.full(V, np.inf)      # moves a person can do between them
     if motion is not None and fps:
         mot = np.asarray(motion, float)
-        floor = float(np.mean(np.sort(mot)[: max(3, len(mot) // 5)]))  # camera noise when nothing moves
+        read = mot[mot > 0] if (mot > 0).sum() >= 10 else mot  # 0: outside the part of the video read
+        floor = float(np.mean(np.sort(read)[: max(3, len(read) // 5)]))  # camera noise when nothing moves
         mot = np.clip(mot - floor, 0, None)
         if USE_MOTION_PATH:
             cum = np.concatenate([[0.0], np.cumsum(mot)])

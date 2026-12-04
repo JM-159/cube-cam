@@ -122,6 +122,42 @@ def colour_costs(observations: list[Observation], mirror: bool = False, start: s
     return _merge(out) if merge else out
 
 
+PICK_SECONDS = 1.5  # readings this long from the start show the still-scrambled cube (video.LEAD)
+
+
+def _presolve_fit(views: list[Seen], start: str) -> float:
+    """Share of the stickers read in the first PICK_SECONDS that match the scrambled cube
+    (each reading in the hold that fits it best)."""
+    _, R, _ = _rotations()
+    st = np.array([LETTERS.index(c) for c in start])
+    t_end = views[0].t0 + PICK_SECONDS if views else 0.0
+    right = total = 0
+    for v in views:
+        if v.t0 > t_end:
+            break
+        idx = [i for i, ch in enumerate(v.labels) if ch != "?"]
+        if len(idx) < 4:
+            continue
+        lab = np.array([LETTERS.index(v.labels[i]) for i in idx])
+        right += int((st[R[:, idx]] == lab).sum(axis=1).max())
+        total += len(idx)
+    return right / total if total else 0.0
+
+
+def colour_costs_picked(observations: list[Observation], mirror: bool = False, start: str | None = None, merge: bool = True) -> list[Seen]:
+    """colour_costs, with the colour references chosen per video: calibrated from the scrambled
+    cube, or the typical colours alone - whichever makes the readings before the solve match
+    the scrambled cube best.  Calibration helps on some cubes and lighting and hurts on others
+    (a stickerless cube's white read as blue); choosing per video cut misread stickers from
+    12% to 10% on six solve videos (backend/research/NOTES.md, step 3).  Needs no typed moves."""
+    if start is None:
+        return colour_costs(observations, mirror, None, merge)
+    a = colour_costs(observations, mirror, start, merge=False)
+    b = colour_costs(observations, mirror, None, merge=False)
+    best = a if _presolve_fit(a, start) >= _presolve_fit(b, start) else b
+    return _merge(best) if merge else best
+
+
 def _merge(out: list[Seen]) -> list[Seen]:
     """Merge runs of the same view (a cube at rest seen on several frames)."""
     merged: list[Seen] = []

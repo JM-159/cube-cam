@@ -28,7 +28,7 @@ from .tracker import (
     _rotations,
     _same,
     _sequences,
-    colour_costs,
+    colour_costs_picked as colour_costs,
     combine_rotations,
     tidy,
 )

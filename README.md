@@ -16,8 +16,12 @@ of your moves from the video, you check and fix them next to the video, then get
 
 ## Analyze a solve video
 
-On the **Solve video** page, choose a video of one solve, type the scramble and, ideally, the moves
-you did (`//` comments are fine).
+On the **Solve video** page, choose a video of one solve. It uploads straight away and Cube Cam
+makes a 1080p H.264 copy every browser can play (phones record HEVC, often in 4K; the copy reads
+as accurately and about 4x faster). On that copy, mark **Solve starts here** (your first turn) and
+**Solve ends here** (cube solved): only that part, plus 1.5 s before it for the cube's colours, is
+read, so inspection can't be mistaken for turns. Then type the scramble and, ideally, the moves you
+did (`//` comments are fine).
 
 1. **With your moves** (recommended): Cube Cam reads the cube in every frame with its sticker model
    and lines your moves up with what it sees, so every move gets a time from the video: real
@@ -43,8 +47,9 @@ you did (`//` comments are fine).
    the solve starts and ends, then **Analyze this solve** opens the full analysis with the times.
 
 Filming tips: cube held up in front of the camera, the scramble done with white on top and green in
-front, a moment still before you start; even light. Browsers play H.264 video (on an iPhone choose
-Camera › Formats › Most Compatible). The video is deleted from the server as soon as it has been read.
+front, a moment still before you start; even light. Send originals (from WhatsApp as a Document),
+up to 1 GB. The original is deleted once the playable copy is made; the copy is deleted at the next
+server start or after 20 newer videos.
 
 The sticker model is `backend/data/models/stickers.pt` (in git, 4.8 MB). It is trained on drawn cubes,
 then fine-tuned on frames of real solve videos whose colours were checked against the solver's typed
@@ -109,7 +114,7 @@ First-time setup if the folders are fresh:
 
 ```powershell
 py -3.12 -m venv backend\.venv
-backend\.venv\Scripts\python.exe -m pip install fastapi "uvicorn[standard]" numpy pydantic pytest httpx python-multipart RubikTwoPhase opencv-python-headless scipy
+backend\.venv\Scripts\python.exe -m pip install fastapi "uvicorn[standard]" numpy pydantic pytest httpx python-multipart RubikTwoPhase opencv-python-headless scipy imageio-ffmpeg
 cd frontend; npm install
 ```
 

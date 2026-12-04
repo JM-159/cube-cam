@@ -251,3 +251,91 @@ def test_last_layer_is_filled_in_and_checked_against_the_video():
     # everything typed: the typed last layer is confirmed by the video
     g2 = guess_last_layer(scr, " ".join(moves), obs, duration=obs[-1].t + 1)
     assert g2["typed_is_best"]
+
+
+def test_upload_first_then_mark_the_solve_and_analyze():
+    scr = "R U F"
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "solve.avi")
+        render_video(path, scr, ["F'", "U'", "R'"], np.random.default_rng(2), tps=2.0, size=(480, 360))
+        with open(path, "rb") as f:
+            r = client.post("/api/video/upload", files={"video": ("solve.avi", f, "video/x-msvideo")})
+    assert r.status_code == 200, r.text
+    uid = r.json()["id"]
+    for _ in range(300):
+        st = client.get(f"/api/video/upload/{uid}").json()
+        if st["status"] in ("ready", "error"):
+            break
+        time.sleep(0.2)
+    assert st["status"] == "ready", st
+    assert st["duration"] and st["duration"] > 1
+    clip = client.get(f"/api/video/upload/{uid}/file")
+    assert clip.status_code == 200 and clip.headers["content-type"] == "video/mp4" and len(clip.content) > 1000
+    # the copy can be played from any point (the browser asks for parts of it)
+    part = client.get(f"/api/video/upload/{uid}/file", headers={"Range": "bytes=0-99"})
+    assert part.status_code == 206 and len(part.content) == 100
+    # analyze with the solve marked: the whole video here
+    r = client.post("/api/video", data={"scramble": scr, "solution": "F' U' R'", "upload_id": uid,
+                                         "start": "0", "end": str(st["duration"])})
+    assert r.status_code == 200, r.text
+    jid = r.json()["id"]
+    for _ in range(300):
+        j = client.get(f"/api/video/{jid}").json()
+        if j["status"] in ("done", "error"):
+            break
+        time.sleep(0.2)
+    assert j["status"] == "done", j
+    res = j["result"]
+    assert res["solved"] and res["start"] == 0 and res["end"] == st["duration"]
+    # the copy stays for the editor after the analysis
+    assert client.get(f"/api/video/upload/{uid}/file").status_code == 200
+    bad = client.post("/api/video", data={"scramble": scr, "upload_id": uid, "start": "3", "end": "1"})
+    assert bad.status_code == 422
+
+
+def test_marked_solve_reads_only_that_part():
+    from cubecam.vision.video import LEAD, TAIL, scan_video
+
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "solve.avi")
+        render_video(path, "R U F", ["F'", "U'", "R'"], np.random.default_rng(1), tps=2.0, size=(480, 360))
+        whole = scan_video(path, method="model")
+        part = scan_video(path, method="model", start=2.0, end=2.6)
+    assert len(part.motion) == len(whole.motion) and part.duration == whole.duration
+    ts = [o.t for o in part.observations]
+    assert ts and min(ts) >= 2.0 - LEAD - 0.05 and max(ts) <= 2.6 + TAIL + 0.05
+    i0 = int((2.0 - LEAD) * part.fps)
+    assert all(m == 0 for m in part.motion[: i0 - 1])  # never decoded
+    # the same frames are read (seeking lands on the right frame); readings can differ a little
+    # because the search area follows the cube from the first frame read
+    whole_t = {o.t for o in whole.observations}
+    assert all(t in whole_t for t in ts)
+    seen = lambda obs: sum(sum(v[1]) for o in obs for v in o.faces.values())
+    inside = [o for o in whole.observations if min(ts) <= o.t <= max(ts)]
+    assert abs(seen(part.observations) - seen(inside)) <= 0.2 * seen(inside)
+
+
+def test_hdr_video_is_tone_mapped_for_reading():
+    from cubecam.vision.jobs import _hdr_transfer, _video_filter
+
+    assert "tonemap" not in _video_filter(None)
+    hlg = _video_filter("arib-std-b67")
+    assert "tin=arib-std-b67" in hlg and "tonemap=hable" in hlg and hlg.endswith("-2")
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "solve.avi")
+        render_video(path, "R", ["R'"], np.random.default_rng(1), tps=2.0, size=(320, 240))
+        assert _hdr_transfer(path) is None
+
+
+def test_colour_pick_prefers_the_references_that_fit_the_scramble():
+    from cubecam.vision import tracker as T
+    from cubecam.vision.video import Observation
+
+    start = Cube(SOLVED_COLORS).move(parse("R U F")).s
+    hexes = {k: "#%02x%02x%02x" % tuple(int(x) for x in v) for k, v in T.PROTOTYPES.items()}
+    faces = {f: ([hexes[c] for c in start[9 * i: 9 * i + 9]], [True] * 9) for i, f in enumerate("URF")}
+    obs = [Observation(0.1 * i, faces["F"][0], faces["F"][1], faces=faces) for i in range(10)]
+    picked = T.colour_costs_picked(obs, False, start, merge=False)
+    assert T._presolve_fit(picked, start) >= max(T._presolve_fit(T.colour_costs(obs, False, start, merge=False), start),
+                                                 T._presolve_fit(T.colour_costs(obs, False, None, merge=False), start))
+    assert T._presolve_fit(picked, start) > 0.9

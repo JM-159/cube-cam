@@ -1,7 +1,10 @@
 """Background video analysis jobs: upload -> read frames -> track moves -> result.
 
-Jobs live in memory (they're gone after a server restart).  The uploaded file is deleted
-as soon as it has been read, so videos are never kept.
+Jobs live in memory (they're gone after a server restart).  A video sent with the analysis is
+deleted as soon as it has been read.  A video uploaded first, to mark the solve on it
+(``prepare``), is turned into a small 1080p copy every browser can play (phones record HEVC);
+the original is deleted, and the copy is kept only while its analysis may still be open: it
+goes when the job is dropped (after KEEP_JOBS newer ones) and at the next server start.
 """
 
 from __future__ import annotations
@@ -14,7 +17,7 @@ from dataclasses import dataclass, field
 
 from ..cube.model import SOLVED_COLORS, Cube
 from ..cube.notation import parse
-from .tracker import colour_costs, track
+from .tracker import colour_costs, colour_costs_picked, track
 from .video import VideoError, scan_video
 
 UPLOADS = os.path.join(os.path.dirname(__file__), "..", "..", "data", "uploads")
@@ -32,10 +35,157 @@ class Job:
     result: dict | None = None
     created: float = field(default_factory=time.time)
     scan: object | None = None  # the readings, kept (in memory) to re-time edited moves
+    start: float | None = None  # the solve as the person marked it (seconds)
+    end: float | None = None
+    upload_id: str | None = None  # a prepared upload: its copy is read, and kept for the editor
 
 
 JOBS: dict[str, Job] = {}
 _LOCK = threading.Lock()
+
+
+# ---------------------------------------------------------------------------------------
+# uploads prepared for marking the solve
+
+
+PREVIEW_WIDTH = 1920
+
+
+@dataclass
+class Upload:
+    id: str
+    path: str                    # the original, until the copy is made
+    preview: str | None = None   # the playable copy
+    status: str = "preparing"    # preparing | ready | error
+    progress: float = 0.0
+    duration: float | None = None
+    error: str | None = None
+    created: float = field(default_factory=time.time)
+
+
+UPLOADS_DONE: dict[str, Upload] = {}
+
+
+def clean_uploads(max_age: float = 0.0) -> None:
+    """Delete leftover upload files (at server start: all of them)."""
+    if not os.path.isdir(UPLOADS):
+        return
+    now = time.time()
+    for name in os.listdir(UPLOADS):
+        p = os.path.join(UPLOADS, name)
+        try:
+            if now - os.path.getmtime(p) >= max_age:
+                os.remove(p)
+        except OSError:
+            pass
+
+
+def _ffmpeg() -> str | None:
+    try:
+        import imageio_ffmpeg
+
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        return None
+
+
+def _hdr_transfer(path: str) -> str | None:
+    """The video's HDR transfer ("arib-std-b67" = HLG, as iPhones record; "smpte2084" = PQ), or
+    None for ordinary video.  Read from ffmpeg's description of the file."""
+    import subprocess
+
+    ff = _ffmpeg()
+    if ff is None:
+        return None
+    try:
+        info = subprocess.run([ff, "-hide_banner", "-i", path], capture_output=True, text=True, timeout=30).stderr
+    except Exception:
+        return None
+    for line in info.splitlines():
+        if "Video:" in line:
+            for t in ("arib-std-b67", "smpte2084"):
+                if t in line:
+                    return t
+            return None
+    return None
+
+
+def _needs_copy(path: str) -> tuple[bool, float, str | None]:
+    import cv2
+
+    hdr = _hdr_transfer(path)
+    cap = cv2.VideoCapture(path)
+    if not cap.isOpened():
+        return True, 0.0, hdr
+    fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+    dur = (cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0) / fps
+    four = int(cap.get(cv2.CAP_PROP_FOURCC))
+    codec = "".join(chr((four >> (8 * i)) & 0xFF) for i in range(4)).lower()
+    wide = cap.get(cv2.CAP_PROP_FRAME_WIDTH) > PREVIEW_WIDTH
+    cap.release()
+    playable = codec in ("avc1", "h264") and path.lower().endswith(".mp4")
+    return (wide or not playable or hdr is not None), dur, hdr
+
+
+def _video_filter(hdr: str | None) -> str:
+    """Scale to at most PREVIEW_WIDTH; HDR video is first tone-mapped to ordinary (SDR) colours.
+    Read without this, HDR colours come out washed out: the sticker reader kept a fifth fewer
+    stickers and misread more (backend/research/NOTES.md, step 3)."""
+    scale = f"scale='min({PREVIEW_WIDTH},iw)':-2"
+    if hdr is None:
+        return scale
+    return (f"zscale=tin={hdr}:pin=bt2020:min=bt2020nc:t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,"
+            f"tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,{scale}")
+
+
+def _make_preview(up: Upload) -> None:
+    import subprocess
+
+    try:
+        copy, up.duration, hdr = _needs_copy(up.path)
+        if not copy:
+            up.preview, up.status, up.progress = up.path, "ready", 1.0
+            return
+        ff = _ffmpeg()
+        if ff is None:
+            raise RuntimeError("the video converter (imageio-ffmpeg) isn't installed")
+        out = os.path.splitext(up.path)[0] + "_1080p.mp4"
+        cmd = [ff, "-hide_banner", "-loglevel", "error", "-y", "-i", up.path,
+               "-vf", _video_filter(hdr), "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+               "-pix_fmt", "yuv420p", "-an", "-movflags", "+faststart", "-progress", "pipe:1", "-nostats", out]
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        for line in proc.stdout:  # out_time_us=...
+            if line.startswith("out_time_us=") and up.duration:
+                try:
+                    up.progress = min(0.99, int(line.split("=")[1]) / 1e6 / up.duration)
+                except ValueError:
+                    pass
+        if proc.wait() != 0:
+            raise RuntimeError(proc.stderr.read()[-300:] or "conversion failed")
+        up.preview, up.status, up.progress = out, "ready", 1.0
+        os.remove(up.path)
+    except Exception as exc:
+        up.status, up.error = "error", f"The video couldn't be prepared ({exc})."
+
+
+def prepare(path: str) -> Upload:
+    """Start making a playable copy of an uploaded video (for marking the solve on it)."""
+    up = Upload(uuid.uuid4().hex[:12], path)
+    with _LOCK:
+        UPLOADS_DONE[up.id] = up
+    threading.Thread(target=_make_preview, args=(up,), daemon=True).start()
+    return up
+
+
+def _drop_upload(upload_id: str | None) -> None:
+    up = UPLOADS_DONE.pop(upload_id, None) if upload_id else None
+    if up:
+        for p in {up.path, up.preview}:
+            try:
+                if p:
+                    os.remove(p)
+            except OSError:
+                pass
 
 
 def new_upload_path(ext: str) -> str:
@@ -43,12 +193,14 @@ def new_upload_path(ext: str) -> str:
     return os.path.abspath(os.path.join(UPLOADS, f"{uuid.uuid4().hex}{ext}"))
 
 
-def start(path: str, scramble: str, solution: str | None = None) -> Job:
-    job = Job(uuid.uuid4().hex[:12], scramble, solution or None)
+def start(path: str, scramble: str, solution: str | None = None, t_start: float | None = None,
+          t_end: float | None = None, upload_id: str | None = None) -> Job:
+    job = Job(uuid.uuid4().hex[:12], scramble, solution or None, start=t_start, end=t_end, upload_id=upload_id)
     with _LOCK:
         JOBS[job.id] = job
         for old in sorted(JOBS.values(), key=lambda j: j.created)[:-KEEP_JOBS]:
             JOBS.pop(old.id, None)
+            _drop_upload(old.upload_id)
     threading.Thread(target=_run, args=(job, path), daemon=True).start()
     return job
 
@@ -63,7 +215,8 @@ def _run(job: Job, path: str) -> None:
         from ..tracking import detect
 
         # the sticker model reads hand-held videos; without it, the front-face reader
-        scan = scan_video(path, prog, method="model" if os.path.exists(detect.MODEL_PATH) else "classic")
+        scan = scan_video(path, prog, method="model" if os.path.exists(detect.MODEL_PATH) else "classic",
+                          start=job.start, end=job.end)
     except VideoError as exc:
         job.status, job.error = "error", str(exc)
         return
@@ -71,10 +224,11 @@ def _run(job: Job, path: str) -> None:
         job.status, job.error = "error", f"The video couldn't be read ({type(exc).__name__})."
         return
     finally:
-        try:
-            os.remove(path)
-        except OSError:
-            pass
+        if not job.upload_id:  # a prepared upload's copy stays for the editor
+            try:
+                os.remove(path)
+            except OSError:
+                pass
     job.scan = scan
     if job.solution:
         try:
@@ -110,8 +264,8 @@ def _run(job: Job, path: str) -> None:
             "moves": [{"move": m.move, "t": m.t, "confidence": m.confidence} for m in tr.moves],
             "solved": tr.solved,
             "mirror": tr.mirror,
-            "start": solve_start,
-            "end": solve_end,
+            "start": getattr(job, "start", None) if getattr(job, "start", None) is not None else solve_start,
+            "end": getattr(job, "end", None) if getattr(job, "end", None) is not None else solve_end,
             "views": [{"t0": v.t0, "t1": v.t1, "labels": v.labels} for v in views],
             "motion": [max(scan.motion[i : i + step]) for i in range(0, len(scan.motion), step)],
             "motion_step": round(step / scan.fps, 4),
@@ -179,7 +333,7 @@ def timed_result(job: Job, solution: str | None = None) -> dict:
     sol = solution or job.solution or ""
     ll, sol, n_typed = _last_layer(job, sol)
     a = align(job.scramble, sol, scan.observations, scan.duration, scan.motion, scan.fps)
-    views = colour_costs(scan.observations, False, Cube(SOLVED_COLORS).move(parse(job.scramble)).s)
+    views = colour_costs_picked(scan.observations, False, Cube(SOLVED_COLORS).move(parse(job.scramble)).s)
     step = max(1, int(round(scan.fps / 10)))
     return {
         "mode": "timed",
@@ -196,8 +350,8 @@ def timed_result(job: Job, solution: str | None = None) -> dict:
         "last_layer": ll,
         "solved": a.solved,
         "mirror": False,
-        "start": None if a.start is None else round(max(0.0, a.start - 0.1), 2),
-        "end": None if a.end is None else round(a.end + 0.1, 2),
+        "start": getattr(job, "start", None) if getattr(job, "start", None) is not None else (None if a.start is None else round(max(0.0, a.start - 0.1), 2)),
+        "end": getattr(job, "end", None) if getattr(job, "end", None) is not None else (None if a.end is None else round(a.end + 0.1, 2)),
         "views": [{"t0": v.t0, "t1": v.t1, "labels": v.labels} for v in views],
         "disagreements": [{"t0": t0, "t1": t1, "move": k} for t0, t1, k in a.disagreements],
         "read_right": a.read_right,

@@ -37,6 +37,8 @@ export type Alternative = {
   label: string;
   case_id: string | null;
   case_name: string | null;
+  /** F2L pairs: the fewest turns that solve the pair at all (any face) */
+  fewest?: number | null;
 };
 
 export type AnalysisPhase = {
@@ -299,6 +301,26 @@ export const api = {
     f.append("video", file, file.name);
     f.append("scramble", scramble);
     f.append("solution", solution);
+    return call<{ id: string }>("/video", f);
+  },
+  /** Upload a video first, to mark the solve on a copy every browser can play. */
+  prepareVideo: (file: File) => {
+    const f = new FormData();
+    f.append("video", file, file.name);
+    return call<{ id: string }>("/video/upload", f);
+  },
+  preparedVideo: (id: string) =>
+    call<{ id: string; status: "preparing" | "ready" | "error"; progress: number; duration: number | null; error: string | null }>(
+      `/video/upload/${id}`,
+    ),
+  preparedVideoUrl: (id: string) => `/api/video/upload/${id}/file`,
+  analyzePrepared: (id: string, scramble: string, solution: string, start: number | null, end: number | null) => {
+    const f = new FormData();
+    f.append("upload_id", id);
+    f.append("scramble", scramble);
+    f.append("solution", solution);
+    if (start !== null) f.append("start", start.toFixed(3));
+    if (end !== null) f.append("end", end.toFixed(3));
     return call<{ id: string }>("/video", f);
   },
   retimeVideo: (id: string, solution: string) => call<VideoResult>(`/video/${id}/align`, { solution }),

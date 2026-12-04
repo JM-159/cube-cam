@@ -1,7 +1,7 @@
 """Read the cube's visible faces from one video frame with the sticker model.
 
 Two passes: the whole frame (shrunk) to find roughly where the cube is, then a close-up of
-that area for exact sticker positions.  Stickers are grouped into faces (faces3d) and each
+that area for exact sticker positions.  Stickers are grouped into faces (faces_grid) and each
 sticker's colour is read from the full-size frame.
 """
 
@@ -13,7 +13,7 @@ from functools import lru_cache
 import cv2
 import numpy as np
 
-from .faces3d import assemble
+from .faces_grid import assemble
 
 SIZE = 256
 STRIDE = 4
@@ -55,24 +55,33 @@ def _run(img: np.ndarray, thr: float = 0.35):
     m, dev = _model()
     with torch.no_grad():
         out = m(to_input(img[None]).to(dev)).float()[0]
-    hm = torch.sigmoid(out[0])
-    mx = F.max_pool2d(hm[None, None], 3, 1, 1)[0, 0]
-    ys, xs = torch.nonzero((hm == mx) & (hm > thr), as_tuple=True)
-    nrm = F.normalize(out[1:4], dim=0)
-    # sub-cell refinement: weighted average of the 3x3 neighbourhood
-    xy = []
+        hm_t = torch.sigmoid(out[0])
+        mx = F.max_pool2d(hm_t[None, None], 3, 1, 1)[0, 0]
+        peak = ((hm_t == mx) & (hm_t > thr)).cpu().numpy()
+        nrm = F.normalize(out[1:4], dim=0).cpu().numpy()
+        hm = hm_t.cpu().numpy()
+    ys, xs = np.nonzero(peak)
+    if len(ys) == 0:
+        return np.zeros((0, 2)), np.zeros((0, 3)), np.zeros(0)
+    # sub-cell refinement: weighted average of the 3x3 neighbourhood (cells outside the map
+    # don't count).  Done on the CPU in one go: per-peak GPU steps took half the frame's time.
     H, W = hm.shape
-    for y, x in zip(ys.tolist(), xs.tolist()):
-        y0, y1, x0, x1 = max(0, y - 1), min(H, y + 2), max(0, x - 1), min(W, x + 2)
-        w = hm[y0:y1, x0:x1]
-        gy, gx = torch.meshgrid(torch.arange(y0, y1, device=w.device), torch.arange(x0, x1, device=w.device), indexing="ij")
+    pad = np.pad(hm, 1)
+    xy = np.zeros((len(ys), 2))
+    for k, (y, x) in enumerate(zip(ys, xs)):
+        w = pad[y:y + 3, x:x + 3].copy()
+        if y == 0:
+            w[0] = 0
+        if y == H - 1:
+            w[2] = 0
+        if x == 0:
+            w[:, 0] = 0
+        if x == W - 1:
+            w[:, 2] = 0
+        gy, gx = np.mgrid[y - 1:y + 2, x - 1:x + 2]
         s = w.sum()
-        xy.append((((gx * w).sum() / s).item() + 0.5) * STRIDE)
-        xy.append((((gy * w).sum() / s).item() + 0.5) * STRIDE)
-    xy = np.array(xy).reshape(-1, 2)
-    n = nrm[:, ys, xs].T.cpu().numpy() if len(ys) else np.zeros((0, 3))
-    sc = hm[ys, xs].cpu().numpy() if len(ys) else np.zeros(0)
-    return xy, n, sc
+        xy[k] = (((gx * w).sum() / s + 0.5) * STRIDE, ((gy * w).sum() / s + 0.5) * STRIDE)
+    return xy, nrm[:, ys, xs].T, hm[ys, xs]
 
 
 def _square(frame: np.ndarray, cx: float, cy: float, side: float) -> tuple[np.ndarray, float, float, float]:

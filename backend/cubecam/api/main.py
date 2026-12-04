@@ -27,6 +27,9 @@ from ..solvers.cfop.solver import solve_cfop
 async def lifespan(app: FastAPI):
     default_library()
     from ..solvers.cfop.cross import distance_table
+    from ..vision.jobs import clean_uploads
+
+    clean_uploads()  # videos from a previous run aren't kept
 
     distance_table()
     optimal.warm_up_async()
@@ -293,24 +296,15 @@ def scan_classify(body: ScanClassifyIn):
 # ---------------------------------------------------------------------------------------
 # solve video
 
-MAX_VIDEO_BYTES = 300 * 1024 * 1024
+MAX_VIDEO_BYTES = 1024 * 1024 * 1024  # phone originals in 4K run to several hundred MB
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi"}
 
 
-@app.post("/api/video")
-async def video_upload(video: UploadFile = File(...), scramble: str = Form(...), solution: str = Form("")):
-    """Upload a solve video with its scramble; returns a job id to poll.  With ``solution`` (the
-    moves the person typed), each move is timed from the video; without, the moves are guessed."""
+async def _save_video(video: UploadFile) -> str:
     import os
 
     from ..vision import jobs
 
-    try:
-        parse(scramble)
-    except ValueError as exc:
-        raise HTTPException(422, detail={"errors": [f"The scramble can't be read: {exc}"]})
-    if not scramble.strip():
-        raise HTTPException(422, detail={"errors": ["Type the scramble you used for this solve."]})
     ext = os.path.splitext(video.filename or "")[1].lower() or ".mp4"
     if ext not in VIDEO_EXT:
         raise HTTPException(422, detail={"errors": ["Use an MP4, MOV or WebM video."]})
@@ -322,16 +316,87 @@ async def video_upload(video: UploadFile = File(...), scramble: str = Form(...),
             if size > MAX_VIDEO_BYTES:
                 f.close()
                 os.remove(path)
-                raise HTTPException(413, detail={"errors": ["That video is over 300 MB. Trim it to the solve, or record at a lower resolution."]})
+                raise HTTPException(413, detail={"errors": ["That video is over 1 GB. Trim it to the solve, or record at a lower resolution."]})
             f.write(chunk)
+    return path
+
+
+@app.post("/api/video/upload")
+async def video_prepare(video: UploadFile = File(...)):
+    """Upload a video to mark the solve on it first: Cube Cam makes a copy every browser can
+    play (phones record HEVC).  Poll GET /api/video/upload/{id}; play .../file."""
+    from ..vision import jobs
+
+    up = jobs.prepare(await _save_video(video))
+    return {"id": up.id}
+
+
+def _upload(upload_id: str):
+    from ..vision import jobs
+
+    up = jobs.UPLOADS_DONE.get(upload_id)
+    if up is None:
+        raise HTTPException(404, detail={"errors": ["That video is no longer on the server. Upload it again."]})
+    return up
+
+
+@app.get("/api/video/upload/{upload_id}")
+def video_prepare_status(upload_id: str):
+    up = _upload(upload_id)
+    return {"id": up.id, "status": up.status, "progress": round(up.progress, 3), "duration": up.duration, "error": up.error}
+
+
+@app.get("/api/video/upload/{upload_id}/file")
+def video_prepare_file(upload_id: str):
+    from fastapi.responses import FileResponse
+
+    up = _upload(upload_id)
+    if up.status != "ready" or not up.preview:
+        raise HTTPException(409, detail={"errors": ["The video is still being prepared."]})
+    return FileResponse(up.preview, media_type="video/mp4")
+
+
+@app.post("/api/video")
+async def video_upload(
+    scramble: str = Form(...),
+    solution: str = Form(""),
+    video: UploadFile | None = File(None),
+    upload_id: str = Form(""),
+    start: float | None = Form(None),
+    end: float | None = Form(None),
+):
+    """Analyze a solve video with its scramble; returns a job id to poll.  Send the ``video``,
+    or the ``upload_id`` of one prepared with /api/video/upload.  With ``solution`` (the moves
+    the person typed), each move is timed from the video; without, the moves are guessed.
+    ``start``/``end``: the solve as the person marked it, in seconds (only that part is read)."""
+    import os
+
+    from ..vision import jobs
+
+    try:
+        parse(scramble)
+    except ValueError as exc:
+        raise HTTPException(422, detail={"errors": [f"The scramble can't be read: {exc}"]})
+    if not scramble.strip():
+        raise HTTPException(422, detail={"errors": ["Type the scramble you used for this solve."]})
+    if start is not None and end is not None and end <= start:
+        raise HTTPException(422, detail={"errors": ["The solve has to end after it starts. Mark the start and end again."]})
     solution = " ".join(line.split("//")[0] for line in solution.splitlines())
     if solution.strip():
         try:
             parse(solution)
         except ValueError as exc:
-            os.remove(path)
             raise HTTPException(422, detail={"errors": [f"Your moves can't be read: {exc}"]})
-    job = jobs.start(path, scramble, solution.strip() or None)
+    if upload_id:
+        up = _upload(upload_id)
+        if up.status != "ready" or not up.preview:
+            raise HTTPException(409, detail={"errors": ["The video is still being prepared."]})
+        job = jobs.start(up.preview, scramble, solution.strip() or None, start, end, upload_id=up.id)
+        return {"id": job.id}
+    if video is None:
+        raise HTTPException(422, detail={"errors": ["Choose a video of your solve."]})
+    path = await _save_video(video)
+    job = jobs.start(path, scramble, solution.strip() or None, start, end)
     return {"id": job.id}
 
 

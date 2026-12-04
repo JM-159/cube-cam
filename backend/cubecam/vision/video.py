@@ -1,9 +1,9 @@
 """Read a solve video into observations: at moments when the cube is still, the nine colours of
 the face turned towards the camera.
 
-Two passes over the file: the first measures how much each frame differs from the one
-before (movement), the second reads the front face on the still frames only, because frames
-taken mid-turn are blurred and show a layer half-way round.
+Two passes over the file (with the solve marked, over that part only): the first measures how
+much each frame differs from the one before (movement), the second reads the faces on the still
+frames only, because frames taken mid-turn are blurred and show a layer half-way round.
 """
 
 from __future__ import annotations
@@ -17,6 +17,9 @@ import numpy as np
 from .faces import prepare, read_face, read_top
 
 MAX_SECONDS = 180
+READ_WIDTH = 1920   # wider frames are shrunk before reading: as accurate, and 4K reads ~4x slower
+LEAD = 1.5          # seconds read before a marked solve start (the scrambled cube, for its colours)
+TAIL = 0.5          # ...and after the marked end
 
 
 @dataclass
@@ -62,9 +65,16 @@ def _small_gray(frame: np.ndarray) -> np.ndarray:
     return cv2.GaussianBlur(g, (3, 3), 0).astype(np.int16)
 
 
-def scan_video(path: str, progress: Callable[[float], None] | None = None, method: str = "auto") -> VideoScan:
+def scan_video(
+    path: str,
+    progress: Callable[[float], None] | None = None,
+    method: str = "auto",
+    start: float | None = None,
+    end: float | None = None,
+) -> VideoScan:
     """``method``: "model" (sticker model, every visible face), "classic" (front + top face
-    from shapes), or "auto" (the model when it has been trained)."""
+    from shapes), or "auto" (the model when it has been trained).  ``start``/``end``: the solve
+    as the person marked it (seconds); only that part (plus a moment before it) is read."""
     from ..tracking import detect
 
     use_model = method == "model" or (method == "auto" and detect.available())
@@ -75,11 +85,24 @@ def scan_video(path: str, progress: Callable[[float], None] | None = None, metho
     width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
     height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
     max_frames = int(MAX_SECONDS * fps)
+    n_total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
 
-    # pass 1: movement
-    motion: list[float] = []
+    # With the solve marked, only that part (and a moment before/after) is decoded, in both
+    # passes, by seeking to it: the rest of the file is never read.
+    marked = start is not None and end is not None and n_total > 0
+    i_from = max(0, int((start - LEAD) * fps)) if marked else 0
+    i_to = min(n_total, int((end + TAIL) * fps) + 1) if marked else max_frames
+    if marked and i_to - i_from < 10:
+        marked, i_from, i_to = False, 0, max_frames
+    i_to = min(i_to, i_from + max_frames)
+
+    # pass 1: movement (frames outside the read part stay 0)
+    motion: list[float] = [0.0] * i_from
+    if i_from:
+        cap.set(cv2.CAP_PROP_POS_FRAMES, i_from)
     prev = None
-    while len(motion) < max_frames:
+    total = max(1, i_to - i_from)
+    while len(motion) < i_to:
         ok, frame = cap.read()
         if not ok:
             break
@@ -87,37 +110,44 @@ def scan_video(path: str, progress: Callable[[float], None] | None = None, metho
         motion.append(0.0 if prev is None else float(np.mean(np.abs(g - prev))))
         prev = g
         if progress and len(motion) % 30 == 0:
-            progress(0.15 * min(1.0, len(motion) / max(1, cap.get(cv2.CAP_PROP_FRAME_COUNT) or max_frames)))
+            progress(0.15 * min(1.0, (len(motion) - i_from) / total))
     cap.release()
-    n = len(motion)
-    if n < 10:
+    read_to = len(motion)
+    n = max(read_to, n_total) if marked else read_to
+    if read_to - i_from < 10:
         raise VideoError("That video is too short or can't be read. Use an MP4, MOV or WebM file.")
     warnings: list[str] = []
-    if n >= max_frames:
-        warnings.append(f"Only the first {MAX_SECONDS // 60} minutes were read.")
-    if len(motion) > 1:
-        motion[0] = motion[1]
+    if read_to - i_from >= max_frames:
+        warnings.append(f"Only {MAX_SECONDS // 60} minutes were read.")
+    motion[i_from] = motion[min(i_from + 1, read_to - 1)]
+    motion += [0.0] * (n - read_to)
+    i_to = read_to
 
     # Read only frames where the picture is nearly still: mid-turn frames show a layer (or
     # the whole cube) half-way round and give wrong readings.
     m = np.array(motion)
-    low = float(np.mean(np.sort(m)[: max(3, n // 5)]))
+    part = m[i_from:i_to]
+    low = float(np.mean(np.sort(part)[: max(3, len(part) // 5)]))
     thr = low * 1.8 + 1.0
     still = np.append(m[1:], m[-1]) <= thr  # this frame matches the next one: at rest
 
     # pass 2: read the front face
     cap = _open(path)
+    if i_from:
+        cap.set(cv2.CAP_PROP_POS_FRAMES, i_from)
     obs: list[Observation] = []
-    want = int(still.sum())
+    want = int(still[i_from:i_to].sum())
     done = 0
     last: tuple[float, float] | None = None
     hint = None
-    for i in range(n):
+    for i in range(i_from, i_to):
         ok, frame = cap.read()
         if not ok:
             break
         if not still[i]:
             continue
+        if frame.shape[1] > READ_WIDTH:
+            frame = cv2.resize(frame, (READ_WIDTH, round(frame.shape[0] * READ_WIDTH / frame.shape[1])), interpolation=cv2.INTER_AREA)
         if use_model:
             faces, hint, rot, odd = detect.read_faces(frame, hint, with_rotation=True)
             done += 1
