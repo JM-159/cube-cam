@@ -1,0 +1,8 @@
+9 {'frames_read': 669, 'detected': 13.41, 'kept': 1.6, 'lost10': 0.651, 'readings': 193, 'stickers_per_reading': 4.85, 'faces_per_reading': 1.23, 'err_settled': 0.12, 'err_midturn': 0.169, 'n_settled': 129, 'n_midturn': 38, 'fit_typed': 0.877, 'moves_seen': 26, 'moves': 76, 'read_s': 37.4}
+# Metrics: app-old-finder-s9
+
+| sample | detected | kept | lost10 | stickers_per_reading | faces_per_reading | readings | err_settled | err_midturn | fit_typed | moves_seen | read_s |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 9 | 13.41 | 1.6 | 0.651 | 4.85 | 1.23 | 193 | 0.12 | 0.169 | 0.877 | 26/76 | 37.4 |
+| **mean** | 13.4 | 1.6 | 0.651 | 4.85 | 1.23 | 193 | 0.12 | 0.169 | 0.877 |  | 37.4 |
+written to D:/Claude/Cube Cam/Sample Video/scans\runs\2026-12-04_1505_app-old-finder-s9

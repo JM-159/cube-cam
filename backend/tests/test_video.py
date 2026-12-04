@@ -339,3 +339,41 @@ def test_colour_pick_prefers_the_references_that_fit_the_scramble():
     assert T._presolve_fit(picked, start) >= max(T._presolve_fit(T.colour_costs(obs, False, start, merge=False), start),
                                                  T._presolve_fit(T.colour_costs(obs, False, None, merge=False), start))
     assert T._presolve_fit(picked, start) > 0.9
+
+
+def test_cube_finder_leaves_a_cube_picture_that_never_moves():
+    import cv2
+
+    import cubecam.tracking.detect as D
+    from cubecam.vision.video import _small_gray, motion_map
+
+    with tempfile.TemporaryDirectory() as d:
+        src = os.path.join(d, "solve.avi")
+        render_video(src, "R U F", ["F'", "U'", "R'"], np.random.default_rng(1), tps=2.0, size=(480, 360))
+        cap = cv2.VideoCapture(src)
+        frames = []
+        while True:
+            ok, f = cap.read()
+            if not ok:
+                break
+            frames.append(f)
+        cap.release()
+    # a wider picture: a still copy of the first frame on the left (like a colourful box on the
+    # desk), the solve on the right
+    wide = [np.hstack([frames[0], f]) for f in frames]
+    change, prev = None, None
+    for f in wide:
+        g = _small_gray(f)
+        if prev is not None:
+            change = np.abs(g - prev).astype(np.float32) if change is None else change + np.abs(g - prev)
+        prev = g
+    mmap = motion_map(change, len(wide) - 1)
+    assert mmap is not None
+    on_picture = (240.0, 180.0, 300.0)  # the search area left on the still picture
+    stuck = [D.find_stickers(f, on_picture)[3] for f in wide[60:110:5]]
+    moved = [D.find_stickers(f, on_picture, mmap)[3] for f in wide[60:110:5]]
+    assert all(h is not None and h[0] < 480 for h in stuck)  # without the map it stays on the picture
+    assert all(h is None or h[0] > 480 for h in moved)  # with it, never on the picture...
+    assert sum(h is not None for h in moved) >= len(moved) // 2  # ...and it finds the moving cube
+    assert motion_map(None, 100) is None
+    assert motion_map(np.full((90, 160), 0.5, np.float32) * 100, 100) is None  # noise only

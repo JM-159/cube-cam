@@ -35,6 +35,7 @@ Summary of all harness runs (means of 6; same metric definitions):
 | + HDR tone mapping (`tonemap+faces+colourpick`) | 4.07 | 27% | 613 | 7.0% | 9.2% | 80 |
 | + speed (`...+speed`) | 4.08 | 27% | 614 | 6.8% | 9.4% | 51 |
 | **the app now** (`app-integrated`, app's own upload copies) | **4.13** | **26%** | **613** | **6.7%** | **8.8%** | **42** |
+| + motion-aware cube finder (`app+motion-finder-groups`, samples 3-8 only) | 4.14 | 26% | 615 | 6.7% | 8.9% | 45 |
 
 (Offline figures in faceeval.py use the same idea but slightly different frame sets, e.g. 12.2% settled
 for the app; compare like with like.)
@@ -222,3 +223,63 @@ then read by the app's `scan_video` with the marked windows. Against the baselin
 3.07 -> 4.13 (+35%), frames losing 10+ stickers 39% -> 26%, readings per solve 452 -> 613, misread stickers
 when settled 10.5% -> 6.7% and mid-turn 14.0% -> 8.8%, typed-moves fit 0.885 -> 0.921, reading time
 116 s -> 42 s per video. Matches the best research run (4.08 / 27% / 6.8% / 9.4% / 51 s).
+
+## Sample 9 (IMG_6176, added 2026-12-04)
+
+21 s, 4K 60 fps HLG; 65 moves typed (2-look OLL that skipped PLL, white cross). Filmed differently from
+samples 3-8: camera close and low, cube large on the right, mostly one face + top visible, fingers over
+much of it, and a colourful box in the top-right corner of the frame.
+
+Through the app (`newsample.py`, `runs/2026-12-04_1410_sample9`): upload copy 235 s (4K HEVC HDR -> 1080p
+tone-mapped; the slowest step), whole-video read 74 s, marked read 64 s (the solve fills the video).
+Typed moves timed and replayed to solved, read right 0.877, last layer `verified` (typed fit 0.873 vs
+best other 0.855). Only 216 readings (4.96 stickers each) and 21/65 turns confirmed by a reading.
+
+Why: the cube finder (`detect._locate`) takes the colourful box in the top-right corner for the cube and
+the search area stays there (frame 1050: 18 "stickers" on the box). With that corner blanked for
+detection only: readings 216 -> 297, stickers per reading 4.96 -> 6.87, read right 0.877 -> 0.921,
+turns confirmed 21 -> 28 (`scan_masked.pkl`). Remaining loss: fingers covering the faces, close-up angle.
+Fix options: a motion-aware cube finder (the box never moves, the cube always does) or the "tap the cube"
+mark on the upload page - the dot test showed no gain on samples 3-8 because the finder never failed there.
+
+Coach on this solve: score 4.8 (efficiency 8.5, speed 4.6 at 3.2 TPS, flow 0.2: 49% of the time paused,
+12 stops, 10 s); 10 rotations; cross 10 vs 7; pair 1 13 vs 7; OLL 52 done in two looks.
+Found here: pair suggestions were rewritten for the hold at the step start, so after the user's mid-cross
+`x` a hand-friendly R/U solution was shown as `B2 R' B' R L' B' L`. Now the rotation is written first
+(`x' U2 R' U' R L' U' L`); samples 3-8 unchanged (they hold the cross on D).
+Decoder (video alone, beam 300, app readings; `runs/2026-12-04_1431_decoder_beam300`): fails - 10 turns
+output against 59 typed, 8.5% agreement, wrong from the first turn, halves 25 stickers apart. Expected with
+readings this sparse; worth re-trying once the cube finder ignores the box.
+
+### Cube finder that ignores things that never move (`detect.py`, `video.motion_map`)
+
+While reading, `scan_video` adds up how much each pixel of the 160-wide grey picture changes over the
+part read; blurred and scaled 0-1, that is the motion map (None if nothing moves or everything does).
+The finder uses it three ways: a search area whose centre has motion < `STILL_AREA` (0.3) is dropped and
+the cube looked for again; whole-frame search groups are weighted by motion; and a group of detections
+(close together) whose average motion is < `STILL_GROUP` (0.4) is thrown away - judged per group, so
+stickers at the cube's edge stay with their cube. Without a map nothing changes.
+
+Tried first: dropping single detections below 0.3 - sample 9 good (319 readings) but samples 6-7 lost
+~5% of their stickers (cube edges have weaker motion). Per-group cut-off sweep (`stillsweep.py`):
+0.3 too weak for the box (its groups: 0.21 median, 0.31 at the 90th percentile; cube groups 0.78, 0.56
+at the 10th), 0.4 best, 0.5 starts losing sample 6.
+
+Measured (`runs/..._app+motion-finder-groups`, `runs/..._app-old-finder-s9`):
+
+| sample 9 | old finder | new finder |
+|---|---|---|
+| stickers kept per frame | 1.60 | 3.23 |
+| frames losing 10+ | 65% | 37% |
+| readings | 193 | 271 |
+| error settled / mid-turn | 12.0% / 16.9% | 7.7% / 4.7% |
+| typed-moves fit | 0.877 | 0.940 |
+| moves seen | 26/76 | 33/76 |
+
+Samples 3-8: unchanged or slightly better (kept 4.13 -> 4.14, readings 613 -> 615, error 6.7% / 8.8% -> 6.7% / 8.9%,
+sample 6 moves seen 68 -> 72). Test: `test_cube_finder_leaves_a_cube_picture_that_never_moves`
+(a still copy of the cube beside the solve: without the map the finder stays on it, with it it leaves).
+Decoder on sample 9 with the new finder's readings (`runs/2026-12-04_1509_decoder_beam300`): 8.5% -> 30.5%
+agreement (31 turns output), still wrong from turn 1 and not joined - the readings at the very start are
+thin (the video begins 0.8 s before the first turn, so there's almost no inspection to read the scrambled
+cube from), and the close-up filming still hides most of the cube.

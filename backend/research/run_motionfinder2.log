@@ -1,0 +1,20 @@
+3 {'frames_read': 1222, 'detected': 10.78, 'kept': 5.51, 'lost10': 0.187, 'readings': 780, 'stickers_per_reading': 7.52, 'faces_per_reading': 1.36, 'err_settled': 0.06, 'err_midturn': 0.086, 'n_settled': 413, 'n_midturn': 455, 'fit_typed': 0.923, 'moves_seen': 69, 'moves': 73, 'read_s': 43.1}
+4 {'frames_read': 1255, 'detected': 6.72, 'kept': 2.68, 'lost10': 0.378, 'readings': 540, 'stickers_per_reading': 5.95, 'faces_per_reading': 1.1, 'err_settled': 0.057, 'err_midturn': 0.06, 'n_settled': 348, 'n_midturn': 210, 'fit_typed': 0.945, 'moves_seen': 48, 'moves': 84, 'read_s': 46.4}
+5 {'frames_read': 844, 'detected': 5.76, 'kept': 2.0, 'lost10': 0.258, 'readings': 246, 'stickers_per_reading': 5.91, 'faces_per_reading': 1.17, 'err_settled': 0.077, 'err_midturn': 0.088, 'n_settled': 158, 'n_midturn': 123, 'fit_typed': 0.912, 'moves_seen': 39, 'moves': 82, 'read_s': 34.3}
+6 {'frames_read': 1443, 'detected': 8.75, 'kept': 3.87, 'lost10': 0.274, 'readings': 730, 'stickers_per_reading': 6.61, 'faces_per_reading': 1.17, 'err_settled': 0.053, 'err_midturn': 0.08, 'n_settled': 466, 'n_midturn': 359, 'fit_typed': 0.935, 'moves_seen': 72, 'moves': 109, 'read_s': 56.3}
+7 {'frames_read': 1065, 'detected': 11.54, 'kept': 6.34, 'lost10': 0.133, 'readings': 791, 'stickers_per_reading': 7.5, 'faces_per_reading': 1.41, 'err_settled': 0.073, 'err_midturn': 0.098, 'n_settled': 481, 'n_midturn': 395, 'fit_typed': 0.912, 'moves_seen': 64, 'moves': 82, 'read_s': 43.4}
+8 {'frames_read': 1122, 'detected': 11.58, 'kept': 4.41, 'lost10': 0.301, 'readings': 601, 'stickers_per_reading': 7.24, 'faces_per_reading': 1.36, 'err_settled': 0.081, 'err_midturn': 0.119, 'n_settled': 335, 'n_midturn': 328, 'fit_typed': 0.902, 'moves_seen': 60, 'moves': 79, 'read_s': 43.7}
+9 {'frames_read': 669, 'detected': 10.73, 'kept': 3.23, 'lost10': 0.368, 'readings': 271, 'stickers_per_reading': 7.48, 'faces_per_reading': 1.31, 'err_settled': 0.077, 'err_midturn': 0.047, 'n_settled': 186, 'n_midturn': 98, 'fit_typed': 0.94, 'moves_seen': 33, 'moves': 76, 'read_s': 32.6}
+# Metrics: app+motion-finder-groups
+
+| sample | detected | kept | lost10 | stickers_per_reading | faces_per_reading | readings | err_settled | err_midturn | fit_typed | moves_seen | read_s |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 3 | 10.78 | 5.51 | 0.187 | 7.52 | 1.36 | 780 | 0.06 | 0.086 | 0.923 | 69/73 | 43.1 |
+| 4 | 6.72 | 2.68 | 0.378 | 5.95 | 1.1 | 540 | 0.057 | 0.06 | 0.945 | 48/84 | 46.4 |
+| 5 | 5.76 | 2.0 | 0.258 | 5.91 | 1.17 | 246 | 0.077 | 0.088 | 0.912 | 39/82 | 34.3 |
+| 6 | 8.75 | 3.87 | 0.274 | 6.61 | 1.17 | 730 | 0.053 | 0.08 | 0.935 | 72/109 | 56.3 |
+| 7 | 11.54 | 6.34 | 0.133 | 7.5 | 1.41 | 791 | 0.073 | 0.098 | 0.912 | 64/82 | 43.4 |
+| 8 | 11.58 | 4.41 | 0.301 | 7.24 | 1.36 | 601 | 0.081 | 0.119 | 0.902 | 60/79 | 43.7 |
+| 9 | 10.73 | 3.23 | 0.368 | 7.48 | 1.31 | 271 | 0.077 | 0.047 | 0.94 | 33/76 | 32.6 |
+| **mean** | 9.41 | 4.01 | 0.271 | 6.89 | 1.27 | 566 | 0.0683 | 0.0826 | 0.924 |  | 42.8 |
+written to D:/Claude/Cube Cam/Sample Video/scans\runs\2026-12-04_1500_app+motion-finder-groups

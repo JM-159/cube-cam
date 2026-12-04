@@ -89,13 +89,15 @@ def _pair_alt(state: Cube, color: str, pair, lib: Library):
     if shortest is not None:
         hand = hand_friendly(c2, target, keep, len(shortest))
         if hand is not None:
-            cands.append((hand, None, None, "Hand-friendly (R and U turns)" if all(m[0] in "RUy" for m in hand) else "Hand-friendly"))
+            cands.append((hand, None, None, "Hand-friendly (R and U turns)" if all(m[0] in "RUxyz" for m in hand) else "Hand-friendly"))
     if not cands:
         return None
     before = status(state, color).slots
     best = None
     for mv, cid, cname, label in cands:
-        alt = to_frame(mv, rot)
+        # the cube is held with the cross elsewhere (e.g. after an x mid-cross): say the rotation
+        # first, as a solver would do it, instead of rewriting R/U turns into B/D/L ones
+        alt = ([rot] + list(mv)) if rot else list(mv)
         after = status(state.move(alt), color)
         if not (after.cross and frozenset(pair) in after.slots and before <= after.slots):
             continue

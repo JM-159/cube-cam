@@ -27,4 +27,9 @@ CASES = {
                   ("F2L2", "U U' R U R' U2 L' U' L"), ("F2L3", "U R U R'"), ("F2L4", "y U U' R U' R' U2 R U' R'"),
                   ("OLL", "U' F R U R' U' F' r U R' U' r' F R F'"),
                   ("PLL", "x' z R2 D2 R' U' R D2 R' U l' U M2 U M U2 M' U M2 U'")]},
+    9: {"video": "D:/Claude/Cube Cam/Sample Video/IMG_6176.MOV", "scramble": "R' B' D2 R2 B U2 B' R2 U2 R2 U2 F L2 R' F U B2 L B' D2",
+        "steps": [("cross", "x2 U2 F L F' R2 y R2 U x U R' U'"), ("F2L1", "x' U U' y R U R' U' L U L' U2 L U' L'"),
+                  ("F2L2", "U' U' R U' R' y U R U' R'"), ("F2L3", "y' U2 y' R' U2 R U' y L' U L"),
+                  ("F2L4", "y' R' U' R U' y R U R'"), ("1LLL", "F R U R' U' F' U2 R' U' R U' R' U' U' R"),
+                  ("AUF", "U U U")]},
 }

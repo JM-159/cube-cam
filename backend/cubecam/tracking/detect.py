@@ -96,17 +96,23 @@ def _square(frame: np.ndarray, cx: float, cy: float, side: float) -> tuple[np.nd
     return cv2.resize(crop, (SIZE, SIZE), interpolation=cv2.INTER_AREA if scale < 1 else cv2.INTER_LINEAR), x0, y0, scale
 
 
-def _locate(frame: np.ndarray, long_side: int = 640):
-    """Find the cube in the whole frame: run the model on the frame at a size where a small
-    cube is still visible, group the hits by position, and keep the group with the most,
-    surest and most colourful hits (vent grilles and keyboards are grey).  -> (cx, cy, side)."""
-    h, w = frame.shape[:2]
-    s = long_side / max(h, w)
-    W, H = int(round(w * s / 32)) * 32, int(round(h * s / 32)) * 32
-    img = cv2.resize(frame, (W, H), interpolation=cv2.INTER_AREA)
-    xy, n, sc = _run(img, thr=0.3)
-    if len(xy) < 3:
-        return None
+STILL_AREA = 0.3   # a search area whose motion (motion map, 0-1) stays below this is not the cube
+STILL_GROUP = 0.4  # ...and a group of detections whose average motion stays below this
+# (sample 9: groups on a colourful box 0.21 median, 0.31 at the 90th percentile; on the cube 0.78, 0.56 at the 10th)
+
+
+def motion_at(motion: np.ndarray | None, frame_size: tuple[int, int], x: float, y: float) -> float:
+    """The motion map's value (0 = never changes, 1 = changes most) at frame pixel (x, y).  1
+    without a map.  ``frame_size``: (width, height) of the frame the map covers."""
+    if motion is None:
+        return 1.0
+    mh, mw = motion.shape
+    w, h = frame_size
+    return float(motion[int(np.clip(y * mh / h, 0, mh - 1)), int(np.clip(x * mw / w, 0, mw - 1))])
+
+
+def _groups(xy: np.ndarray) -> np.ndarray:
+    """Group points that lie close together (within 2.5 typical sticker gaps): a group per thing."""
     d = np.linalg.norm(xy[:, None] - xy[None], axis=2)
     nn = np.sort(d + np.eye(len(xy)) * 1e9, axis=1)[:, 0]
     link = 2.5 * float(np.median(nn))
@@ -123,6 +129,42 @@ def _locate(frame: np.ndarray, long_side: int = 640):
                 group[k] = g
                 stack.append(k)
         g += 1
+    return group
+
+
+def _moving(xy: np.ndarray, motion: np.ndarray | None, size: tuple[int, int]) -> np.ndarray:
+    """Which points to keep: all of them, except groups that on average sit where nothing moves
+    (a colourful box on the desk).  A group is judged as a whole, so stickers at the cube's edge,
+    where the map is weaker, stay with their cube."""
+    keep = np.ones(len(xy), bool)
+    if motion is None or len(xy) < 2:
+        return keep if motion is None or not len(xy) else np.array([motion_at(motion, size, *xy[0]) >= STILL_GROUP])
+    group = _groups(xy)
+    for k in range(group.max() + 1):
+        sel = group == k
+        if np.mean([motion_at(motion, size, x, y) for x, y in xy[sel]]) < STILL_GROUP:
+            keep[sel] = False
+    return keep
+
+
+def _locate(frame: np.ndarray, long_side: int = 640, motion: np.ndarray | None = None):
+    """Find the cube in the whole frame: run the model on the frame at a size where a small
+    cube is still visible, group the hits by position, and keep the group with the most,
+    surest and most colourful hits (vent grilles and keyboards are grey).  With a motion map
+    (where the picture changes during the solve), groups where nothing moves count for little:
+    a colourful box on the desk never moves, the cube in the hands always does.  -> (cx, cy, side)."""
+    h, w = frame.shape[:2]
+    s = long_side / max(h, w)
+    W, H = int(round(w * s / 32)) * 32, int(round(h * s / 32)) * 32
+    img = cv2.resize(frame, (W, H), interpolation=cv2.INTER_AREA)
+    xy, n, sc = _run(img, thr=0.3)
+    if len(xy):  # groups of hits where nothing ever moves are not the cube
+        keep = _moving(xy, motion, (W, H))
+        xy, n, sc = xy[keep], n[keep], sc[keep]
+    if len(xy) < 3:
+        return None
+    group = _groups(xy)
+    g = group.max() + 1
     hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
     best = None
     for k in range(g):
@@ -132,6 +174,8 @@ def _locate(frame: np.ndarray, long_side: int = 640):
         pts = xy[sel]
         sat = np.mean([hsv[min(H - 1, int(y)), min(W - 1, int(x)), 1] for x, y in pts]) / 255
         score = sel.sum() * float(sc[sel].mean()) * (0.3 + sat)
+        if motion is not None:
+            score *= 0.05 + float(np.mean([motion_at(motion, (W, H), x, y) for x, y in pts]))
         if best is None or score > best[0]:
             best = (score, pts)
     if best is None:
@@ -141,21 +185,28 @@ def _locate(frame: np.ndarray, long_side: int = 640):
     return ((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, max(hi - lo) * 1.9 + 24)
 
 
-def find_stickers(frame: np.ndarray, hint: tuple[float, float, float] | None = None):
+def find_stickers(frame: np.ndarray, hint: tuple[float, float, float] | None = None, motion: np.ndarray | None = None):
     """Sticker middles (frame pixels), face directions and scores.  ``hint``: (cx, cy, side) of
-    the cube in the last frame, to skip the whole-frame pass.  Also returns the new hint."""
+    the cube in the last frame, to skip the whole-frame pass.  ``motion``: where the picture
+    changes during the solve (video.motion_map); a search area that never moves is dropped and
+    the cube looked for again.  Also returns the new hint."""
     h, w = frame.shape[:2]
+    if hint is not None and motion_at(motion, (w, h), hint[0], hint[1]) < STILL_AREA:
+        hint = None
     if hint is None:
-        hint = _locate(frame)
+        hint = _locate(frame, motion=motion)
         if hint is None:
             return np.zeros((0, 2)), np.zeros((0, 3)), np.zeros(0), None
     cx, cy, side = hint
     side = max(48.0, min(side, 1.5 * max(h, w)))
     img, x0, y0, sc = _square(frame, cx, cy, side)
     xy, n, s = _run(img)
+    xy = xy / sc + [x0, y0]
+    if motion is not None and len(xy):  # a group of "stickers" where nothing moves (a box on the desk)
+        keep = _moving(xy, motion, (w, h))
+        xy, n, s = xy[keep], n[keep], s[keep]
     if len(xy) < 3:
         return np.zeros((0, 2)), np.zeros((0, 3)), np.zeros(0), None
-    xy = xy / sc + [x0, y0]
     lo, hi = xy.min(axis=0), xy.max(axis=0)
     new_hint = ((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, max(hi - lo) * 1.9 + 24)
     return xy, n, s, new_hint
@@ -169,12 +220,12 @@ def _skin(rgb: tuple[int, int, int]) -> bool:
     return (h <= 22 or h >= 170) and 35 <= s <= 165 and v >= 60
 
 
-def read_faces(frame: np.ndarray, hint=None, with_rotation: bool = False):
+def read_faces(frame: np.ndarray, hint=None, with_rotation: bool = False, motion: np.ndarray | None = None):
     """Returns ({face: (9 colours '#rrggbb', 9 seen flags)}, new hint), plus the cube's
-    rotation (3 x 3, held cube -> camera) when ``with_rotation``."""
+    rotation (3 x 3, held cube -> camera) when ``with_rotation``.  ``motion``: see find_stickers."""
     from ..vision.faces import _hex, _sample
 
-    xy, n, s, hint = find_stickers(frame, hint)
+    xy, n, s, hint = find_stickers(frame, hint, motion) if motion is not None else find_stickers(frame, hint)
     if len(xy) < 3:
         return ({}, None, None, 0) if with_rotation else ({}, None)
     h, w = frame.shape[:2]

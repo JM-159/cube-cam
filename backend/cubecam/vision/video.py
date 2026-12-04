@@ -65,6 +65,21 @@ def _small_gray(frame: np.ndarray) -> np.ndarray:
     return cv2.GaussianBlur(g, (3, 3), 0).astype(np.int16)
 
 
+def motion_map(change: np.ndarray | None, frames: int) -> np.ndarray | None:
+    """Where the picture changes during the part read, 0-1 (1 = the most), blurred: the hands and
+    the cube.  None when nothing moves enough to tell (or the camera itself moves everywhere)."""
+    if change is None or frames < 10:
+        return None
+    m = cv2.GaussianBlur(change / frames, (0, 0), 4)
+    top = float(np.percentile(m, 99))
+    if top < 1.0:  # a few grey levels at most: noise
+        return None
+    m = np.clip(m / top, 0, 1)
+    if float(np.mean(m > 0.3)) > 0.8:  # changes everywhere (a moving camera): no help
+        return None
+    return m
+
+
 def scan_video(
     path: str,
     progress: Callable[[float], None] | None = None,
@@ -101,13 +116,19 @@ def scan_video(
     if i_from:
         cap.set(cv2.CAP_PROP_POS_FRAMES, i_from)
     prev = None
+    change = None  # per pixel (160 wide): how much the picture changes, added up
     total = max(1, i_to - i_from)
     while len(motion) < i_to:
         ok, frame = cap.read()
         if not ok:
             break
         g = _small_gray(frame)
-        motion.append(0.0 if prev is None else float(np.mean(np.abs(g - prev))))
+        if prev is None:
+            motion.append(0.0)
+        else:
+            d = np.abs(g - prev)
+            motion.append(float(np.mean(d)))
+            change = d.astype(np.float32) if change is None else change + d
         prev = g
         if progress and len(motion) % 30 == 0:
             progress(0.15 * min(1.0, (len(motion) - i_from) / total))
@@ -131,6 +152,8 @@ def scan_video(
     thr = low * 1.8 + 1.0
     still = np.append(m[1:], m[-1]) <= thr  # this frame matches the next one: at rest
 
+    mmap = motion_map(change, read_to - i_from)
+
     # pass 2: read the front face
     cap = _open(path)
     if i_from:
@@ -149,7 +172,7 @@ def scan_video(
         if frame.shape[1] > READ_WIDTH:
             frame = cv2.resize(frame, (READ_WIDTH, round(frame.shape[0] * READ_WIDTH / frame.shape[1])), interpolation=cv2.INTER_AREA)
         if use_model:
-            faces, hint, rot, odd = detect.read_faces(frame, hint, with_rotation=True)
+            faces, hint, rot, odd = detect.read_faces(frame, hint, with_rotation=True, motion=mmap)
             done += 1
             if progress and done % 10 == 0:
                 progress(0.15 + 0.75 * done / max(1, want))

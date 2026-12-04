@@ -81,14 +81,14 @@ class Recorder:
     def __enter__(self):
         rec = self
 
-        def find(frame, hint=None):
-            out = rec._orig_find(frame, hint)
+        def find(frame, hint=None, motion=None):
+            out = rec._orig_find(frame, hint, motion)
             rec._last = len(out[0])
             return out
 
-        def read(frame, hint=None, with_rotation=False):
+        def read(frame, hint=None, with_rotation=False, motion=None):
             rec._last = 0
-            out = rec._orig_read(frame, hint, with_rotation)
+            out = rec._orig_read(frame, hint, with_rotation, motion)
             faces = out[0]
             kept = sum(sum(s) for _, s in faces.values())
             rec.rows.append((rec._last, len(faces), kept))
@@ -266,5 +266,9 @@ if __name__ == "__main__":
     ap.add_argument("--videos", default=VIDEOS, help="folder with sample-<n>_*.mp4 copies")
     ap.add_argument("--colour-pick", action="store_true", help="step 3: pick colour references per video")
     ap.add_argument("--speed", action="store_true", help="step 4: faster detection + decode only the marked part")
+    ap.add_argument("--no-motion-map", action="store_true", help="the cube finder without the motion map (as before 2026-12-04 15:00)")
     a = ap.parse_args()
+    if a.no_motion_map:
+        import cubecam.vision.video as _V
+        _V.motion_map = lambda *args, **kw: None
     run(a.tag, a.full, a.model, a.assemble, [int(x) for x in a.samples.split(",")], a.videos, a.colour_pick, a.speed)
