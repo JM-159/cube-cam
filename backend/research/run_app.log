@@ -1,0 +1,18 @@
+3 {'frames_read': 1222, 'detected': 10.78, 'kept': 5.51, 'lost10': 0.187, 'readings': 780, 'stickers_per_reading': 7.52, 'faces_per_reading': 1.36, 'err_settled': 0.06, 'err_midturn': 0.086, 'n_settled': 413, 'n_midturn': 455, 'fit_typed': 0.923, 'moves_seen': 69, 'moves': 73, 'read_s': 42.5}
+4 {'frames_read': 1255, 'detected': 6.75, 'kept': 2.69, 'lost10': 0.378, 'readings': 541, 'stickers_per_reading': 5.95, 'faces_per_reading': 1.1, 'err_settled': 0.057, 'err_midturn': 0.059, 'n_settled': 349, 'n_midturn': 210, 'fit_typed': 0.945, 'moves_seen': 48, 'moves': 84, 'read_s': 42.7}
+5 {'frames_read': 844, 'detected': 5.81, 'kept': 2.0, 'lost10': 0.283, 'readings': 247, 'stickers_per_reading': 5.89, 'faces_per_reading': 1.18, 'err_settled': 0.077, 'err_midturn': 0.088, 'n_settled': 159, 'n_midturn': 123, 'fit_typed': 0.911, 'moves_seen': 39, 'moves': 82, 'read_s': 32.1}
+6 {'frames_read': 1443, 'detected': 8.81, 'kept': 3.8, 'lost10': 0.27, 'readings': 715, 'stickers_per_reading': 6.58, 'faces_per_reading': 1.16, 'err_settled': 0.051, 'err_midturn': 0.079, 'n_settled': 461, 'n_midturn': 348, 'fit_typed': 0.936, 'moves_seen': 68, 'moves': 109, 'read_s': 51.8}
+7 {'frames_read': 1065, 'detected': 11.56, 'kept': 6.37, 'lost10': 0.124, 'readings': 796, 'stickers_per_reading': 7.49, 'faces_per_reading': 1.41, 'err_settled': 0.072, 'err_midturn': 0.098, 'n_settled': 484, 'n_midturn': 397, 'fit_typed': 0.913, 'moves_seen': 64, 'moves': 82, 'read_s': 42.3}
+8 {'frames_read': 1122, 'detected': 11.56, 'kept': 4.41, 'lost10': 0.303, 'readings': 601, 'stickers_per_reading': 7.23, 'faces_per_reading': 1.36, 'err_settled': 0.085, 'err_midturn': 0.12, 'n_settled': 337, 'n_midturn': 325, 'fit_typed': 0.899, 'moves_seen': 59, 'moves': 79, 'read_s': 42.2}
+# Metrics: app-integrated
+
+| sample | detected | kept | lost10 | stickers_per_reading | faces_per_reading | readings | err_settled | err_midturn | fit_typed | moves_seen | read_s |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 3 | 10.78 | 5.51 | 0.187 | 7.52 | 1.36 | 780 | 0.06 | 0.086 | 0.923 | 69/73 | 42.5 |
+| 4 | 6.75 | 2.69 | 0.378 | 5.95 | 1.1 | 541 | 0.057 | 0.059 | 0.945 | 48/84 | 42.7 |
+| 5 | 5.81 | 2.0 | 0.283 | 5.89 | 1.18 | 247 | 0.077 | 0.088 | 0.911 | 39/82 | 32.1 |
+| 6 | 8.81 | 3.8 | 0.27 | 6.58 | 1.16 | 715 | 0.051 | 0.079 | 0.936 | 68/109 | 51.8 |
+| 7 | 11.56 | 6.37 | 0.124 | 7.49 | 1.41 | 796 | 0.072 | 0.098 | 0.913 | 64/82 | 42.3 |
+| 8 | 11.56 | 4.41 | 0.303 | 7.23 | 1.36 | 601 | 0.085 | 0.12 | 0.899 | 59/79 | 42.2 |
+| **mean** | 9.21 | 4.13 | 0.258 | 6.78 | 1.26 | 613 | 0.067 | 0.0883 | 0.921 |  | 42.3 |
+written to D:/Claude/Cube Cam/Sample Video/scans\runs\2026-12-04_1353_app-integrated

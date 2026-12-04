@@ -34,6 +34,7 @@ Summary of all harness runs (means of 6; same metric definitions):
 | + colour pick (`faces+colourpick`) | 3.32 | 30% | 492 | 9.6% | 10.9% | 129 |
 | + HDR tone mapping (`tonemap+faces+colourpick`) | 4.07 | 27% | 613 | 7.0% | 9.2% | 80 |
 | + speed (`...+speed`) | 4.08 | 27% | 614 | 6.8% | 9.4% | 51 |
+| **the app now** (`app-integrated`, app's own upload copies) | **4.13** | **26%** | **613** | **6.7%** | **8.8%** | **42** |
 
 (Offline figures in faceeval.py use the same idea but slightly different frame sets, e.g. 12.2% settled
 for the app; compare like with like.)
@@ -214,3 +215,10 @@ measured in straight sticker steps as in `faces3d`. Real samples: kept 3.32 eith
 
 Alignment: `align.py` estimated camera noise from the lowest 20% of motion; with only the marked part
 decoded, frames outside it are 0, so it now uses the frames that were read.
+
+Whole app, measured (`runs/2026-12-04_1353_app-integrated`): the six iPhone originals were put through the
+app's own upload step (`appcopies.py` -> `Sample Video/1080p_app`, all six detected as HLG and tone-mapped),
+then read by the app's `scan_video` with the marked windows. Against the baseline: stickers kept per frame
+3.07 -> 4.13 (+35%), frames losing 10+ stickers 39% -> 26%, readings per solve 452 -> 613, misread stickers
+when settled 10.5% -> 6.7% and mid-turn 14.0% -> 8.8%, typed-moves fit 0.885 -> 0.921, reading time
+116 s -> 42 s per video. Matches the best research run (4.08 / 27% / 6.8% / 9.4% / 51 s).
