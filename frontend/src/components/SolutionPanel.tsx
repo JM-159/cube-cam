@@ -24,7 +24,7 @@ function CopyButton({ text }: { text: string }) {
   return (
     <button
       type="button"
-      className="btn-quiet"
+      className={`btn-quiet${done ? " is-done" : ""}`}
       onClick={async () => {
         await navigator.clipboard.writeText(text);
         setDone(true);

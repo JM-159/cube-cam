@@ -3,8 +3,8 @@ import { ApiError, api, type SavedSolve, type Trends } from "../api";
 import { ANALYZE_HANDOFF } from "./VideoPage";
 
 const SERIES = [
-  { key: "time", label: "Solve time", color: "#3366cc" },
-  { key: "pause_time", label: "Paused", color: "#f05a00" },
+  { key: "time", label: "Solve time", color: "#020826" },
+  { key: "pause_time", label: "Paused", color: "#a07c3c" },
 ] as const;
 
 function when(iso: string) {
@@ -116,7 +116,7 @@ function ProgressChart({ solves }: { solves: SavedSolve[] }) {
                     cy={y(v)}
                     r={hover === i ? 5 : 4}
                     fill={s.color}
-                    stroke="#f7f8f9"
+                    stroke="#fffffe"
                     strokeWidth={2}
                   />
                 ))}
@@ -184,12 +184,12 @@ function Spark({ values, label }: { values: number[]; label: string }) {
       <polyline
         points={values.map((v, i) => `${x(i)},${y(v)}`).join(" ")}
         fill="none"
-        stroke="#3366cc"
+        stroke="#716040"
         strokeWidth={2}
         strokeLinejoin="round"
       />
       {values.map((v, i) => (
-        <circle key={i} cx={x(i)} cy={y(v)} r={i === values.length - 1 ? 3 : 2} fill="#3366cc">
+        <circle key={i} cx={x(i)} cy={y(v)} r={i === values.length - 1 ? 3 : 2} fill="#716040">
           <title>{`Solve ${i + 1}: ${v.toFixed(2)} s`}</title>
         </circle>
       ))}
@@ -282,6 +282,7 @@ export function HistoryPage() {
   const [solves, setSolves] = useState<SavedSolve[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
+  const [acting, setActing] = useState<"open" | "delete">("open");
   const [trends, setTrends] = useState<Trends | null>(null);
 
   const load = async () => {
@@ -309,6 +310,7 @@ export function HistoryPage() {
 
   const open = async (s: SavedSolve) => {
     setBusy(s.id);
+    setActing("open");
     try {
       const full = await api.savedSolve(s.id);
       sessionStorage.setItem(
@@ -331,6 +333,7 @@ export function HistoryPage() {
   const remove = async (s: SavedSolve) => {
     if (!window.confirm(`Delete the ${sec(s.time)} s solve from ${when(s.created_at)}? This can't be undone.`)) return;
     setBusy(s.id);
+    setActing("delete");
     try {
       await api.deleteSolve(s.id);
       await load();
@@ -356,7 +359,7 @@ export function HistoryPage() {
           <p>
             Analyze a solve, typed or from a video, then choose Save to history. Your times and pauses show up here.
           </p>
-          <a className="btn" href="#/analyze">
+          <a className="btn btn-hot" href="#/analyze">
             Analyze a solve
           </a>
         </div>
@@ -368,7 +371,7 @@ export function HistoryPage() {
               <dt>Solves</dt>
               <dd>{solves.length}</dd>
             </div>
-            <div>
+            <div className="is-hot">
               <dt>Best</dt>
               <dd>{sec(best)}</dd>
             </div>
@@ -418,6 +421,7 @@ export function HistoryPage() {
                           className="btn-quiet"
                           onClick={() => void open(s)}
                           disabled={busy === s.id}
+                          aria-busy={busy === s.id && acting === "open"}
                         >
                           Open
                         </button>
@@ -426,6 +430,7 @@ export function HistoryPage() {
                           className="btn-quiet"
                           onClick={() => void remove(s)}
                           disabled={busy === s.id}
+                          aria-busy={busy === s.id && acting === "delete"}
                         >
                           Delete
                         </button>

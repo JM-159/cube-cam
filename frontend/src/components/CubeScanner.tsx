@@ -224,7 +224,14 @@ export function CubeScanner({ onUse, onClose }: Props) {
           </p>
 
           <div className="row-actions">
-            <button ref={captureBtn} type="button" className="btn" onClick={capture} disabled={camera !== "on" || busy}>
+            <button
+              ref={captureBtn}
+              type="button"
+              className={`btn${result?.complete ? "" : " btn-hot"}`}
+              onClick={capture}
+              disabled={camera !== "on" || busy}
+              aria-busy={busy}
+            >
               {busy ? "Reading…" : shot ? `Capture ${COLOR_NAME[colour].toLowerCase()} again` : `Capture ${COLOR_NAME[colour].toLowerCase()}`}
             </button>
             <button type="button" className="btn-quiet" onClick={() => file.current?.click()} disabled={busy}>
@@ -309,7 +316,7 @@ export function CubeScanner({ onUse, onClose }: Props) {
                   ))}
                 </ul>
               )}
-              <button type="button" className="btn" onClick={() => onUse(result)}>
+              <button type="button" className="btn btn-hot" onClick={() => onUse(result)}>
                 Use these colours
               </button>
             </div>

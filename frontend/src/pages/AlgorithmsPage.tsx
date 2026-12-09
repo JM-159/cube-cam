@@ -51,7 +51,7 @@ export function AlgorithmsPage() {
         ))}
       </div>
 
-      <div className="tabs" role="tablist" aria-label="Algorithm set">
+      <div className="tabs is-hot" role="tablist" aria-label="Algorithm set">
         {ORDER.map((s) => (
           <button key={s} role="tab" className="tab" aria-selected={set === s} onClick={() => setSet(s)}>
             {s} <span className="tab-count">{data.sets[s]?.length ?? 0}</span>

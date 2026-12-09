@@ -15,6 +15,8 @@ export function SolvePage() {
   const [errors, setErrors] = useState<string[]>([]);
   const [bad, setBad] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState(false);
+  // which button started the running action, so only that one shows a spinner
+  const [pending, setPending] = useState<"solve" | "apply" | "random">("solve");
   const [cfop, setCfop] = useState<CfopSolution | null>(null);
   const [optimal, setOptimal] = useState<OptimalSolution | null>(null);
   const [optimalNote, setOptimalNote] = useState<string | null>(null);
@@ -88,11 +90,13 @@ export function SolvePage() {
     }
   };
 
-  const applyScramble = async (text = scramble) => {
+  const applyScramble = async (text = scramble, from: "apply" | "random" = "apply") => {
+    setPending(from);
     if (!text.trim()) {
       setErrors(["Type a scramble first, for example: R U R' U' F2 D L2"]);
       return;
     }
+    setBusy(true); // shows the spinner while the scramble is read; solve() clears it
     try {
       const r = await api.fromScramble(text);
       setScramble(r.scramble);
@@ -100,16 +104,20 @@ export function SolvePage() {
       await solve(r.facelets);
     } catch (e) {
       setErrors((e as ApiError).errors ?? [String(e)]);
+      setBusy(false);
     }
   };
 
   const randomScramble = async () => {
+    setPending("random");
+    setBusy(true);
     try {
       const r = await api.randomScramble();
       setScramble(r.scramble);
-      await applyScramble(r.scramble);
+      await applyScramble(r.scramble, "random");
     } catch (e) {
       setErrors((e as ApiError).errors ?? [String(e)]);
+      setBusy(false);
     }
   };
 
@@ -173,11 +181,11 @@ export function SolvePage() {
               autoComplete="off"
               autoCapitalize="off"
             />
-            <button type="submit" className="btn" disabled={busy}>
+            <button type="submit" className="btn" disabled={busy} aria-busy={busy && pending === "apply"}>
               Apply
             </button>
           </div>
-          <button type="button" className="btn-quiet" onClick={() => void randomScramble()} disabled={busy}>
+          <button type="button" className="btn-quiet" onClick={() => void randomScramble()} disabled={busy} aria-busy={busy && pending === "random"}>
             Random scramble
           </button>
         </form>
@@ -199,7 +207,7 @@ export function SolvePage() {
           </div>
         </fieldset>
 
-        <button type="button" className="btn btn-solve" onClick={() => void solve()} disabled={busy || empty > 0}>
+        <button type="button" className="btn btn-solve btn-hot" onClick={() => { setPending("solve"); void solve(); }} disabled={busy || empty > 0} aria-busy={busy && pending === "solve"}>
           {busy ? "Solving…" : empty > 0 ? `${empty} sticker${empty > 1 ? "s" : ""} to fill` : "Solve"}
         </button>
 
@@ -222,7 +230,7 @@ export function SolvePage() {
           <div className="empty">
             <h2>Nothing solved yet</h2>
             <p>Fill in the stickers or type a scramble, then press Solve. You'll get a CFOP solution you can follow step by step, and the shortest solution.</p>
-            <button type="button" className="btn" onClick={() => void randomScramble()} disabled={busy}>
+            <button type="button" className="btn" onClick={() => void randomScramble()} disabled={busy} aria-busy={busy && pending === "random"}>
               Try a random scramble
             </button>
           </div>

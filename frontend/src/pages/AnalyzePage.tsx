@@ -134,7 +134,7 @@ export function AnalyzePage() {
             placeholder="14.82"
           />
           <div className="row-actions">
-            <button type="submit" className="btn" disabled={busy}>
+            <button type="submit" className={`btn${report ? "" : " btn-hot"}`} disabled={busy} aria-busy={busy}>
               {busy ? "Analyzing…" : "Analyze"}
             </button>
             <button type="button" className="btn-quiet" onClick={() => void loadExample()} disabled={busy}>
@@ -173,12 +173,14 @@ export function AnalyzePage() {
             {report.summary.solved && (
               <div className="save-bar">
                 {savedId ? (
-                  <p>
-                    Saved in your <a href="#/history">solve history</a>.
+                  <p className="done-note" role="status">
+                    <span>
+                      Saved in your <a href="#/history">solve history</a>.
+                    </span>
                   </p>
                 ) : (
                   <>
-                    <button type="button" className="btn" onClick={() => void save()} disabled={saving || busy}>
+                    <button type="button" className="btn" onClick={() => void save()} disabled={saving || busy} aria-busy={saving}>
                       {saving ? "Saving…" : "Save to history"}
                     </button>
                     <p>Keeps this solve on this computer so you can follow your progress.</p>

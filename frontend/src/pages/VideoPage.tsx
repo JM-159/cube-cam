@@ -194,7 +194,7 @@ export function VideoPage() {
             disabled={busy}
           />
           <div className="row-actions">
-            <button type="submit" className="btn" disabled={busy}>
+            <button type="submit" className="btn btn-hot" disabled={busy} aria-busy={busy}>
               {busy ? "Analyzing…" : "Analyze video"}
             </button>
           </div>
@@ -676,7 +676,7 @@ function VideoEditor({ url, result, jobId, onNew }: { url: string; result: Video
             </p>
           )}
           {jobId && (
-            <button type="button" className="btn-quiet" onClick={() => void retime()} disabled={retiming}>
+            <button type="button" className="btn-quiet" onClick={() => void retime()} disabled={retiming} aria-busy={retiming}>
               {retiming ? "Timing…" : timed ? "Re-time from video" : "Time these moves from the video"}
             </button>
           )}
@@ -695,7 +695,7 @@ function VideoEditor({ url, result, jobId, onNew }: { url: string; result: Video
               {w}
             </p>
           ))}
-          <button type="button" className="btn btn-solve" onClick={analyze} disabled={!verified}>
+          <button type="button" className="btn btn-solve btn-hot" onClick={analyze} disabled={!verified}>
             Analyze this solve
           </button>
           {!verified && <p className="vid-note">Analysis opens once the moves solve the cube.</p>}
