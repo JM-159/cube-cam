@@ -163,9 +163,13 @@ def algorithms():
         ]
         for name, cases in lib.cases.items()
     }
-    from ..algs.library import SOURCES
+    from ..algs.library import CFOP_SETS, SOURCES
+    from ..algs.sets import INFO, ORDER
 
-    return {"ok": ok, "report": lines, "sets": sets, "origin": dict(SOURCES)}
+    info = {n: {"title": INFO[n][0], "text": INFO[n][1], "cases": INFO[n][2], "solver": n in CFOP_SETS}
+            for n in ORDER if n in sets}
+    return {"ok": ok, "report": lines, "sets": sets, "origin": dict(SOURCES), "order": [n for n in ORDER if n in sets],
+            "info": info}
 
 
 @app.post("/api/algs/reload")

@@ -833,6 +833,13 @@ input[type="file"]:disabled::file-selector-button {
   cursor: not-allowed;
   opacity: 0.55;
 }
+.tabs.is-small {
+  margin-top: 4px;
+}
+.tabs.is-small .tab {
+  font-size: 15px;
+  padding: 5px 12px;
+}
 .tab-count {
   font-variant-numeric: tabular-nums;
   margin-left: 6px;

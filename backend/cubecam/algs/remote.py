@@ -2,8 +2,8 @@
 
 Set ``CUBECAM_SUPABASE_URL`` and ``CUBECAM_SUPABASE_KEY`` (the project's publishable key) in
 the environment or in ``backend/.env``.  Each fetch is copied to ``data/algs_cache.json`` so the
-app keeps working offline with the last algorithms it saw.  Sets the table doesn't have (F2L
-for now) come from the JSON files in ``algs/data``.
+app keeps working offline with the last algorithms it saw.  Sets the table doesn't have come
+from the JSON files in ``algs/data``.
 """
 
 from __future__ import annotations
@@ -30,14 +30,22 @@ def _settings() -> tuple[str, str] | None:
     return (url.rstrip("/"), key) if url and key else None
 
 
+PAGE = 1000  # Supabase's REST API returns at most this many rows per request
+
+
 def _fetch(url: str, key: str) -> list[dict]:
-    req = urllib.request.Request(
-        f"{url}/rest/v1/algorithms?select=alg_set,case_id,name,case_group,alg,preferred,slot,sort,source"
-        "&order=alg_set,sort,id",
-        headers={"apikey": key, "Authorization": f"Bearer {key}", "Accept": "application/json"},
-    )
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
-        return json.loads(r.read().decode("utf-8"))
+    rows: list[dict] = []
+    while True:
+        req = urllib.request.Request(
+            f"{url}/rest/v1/algorithms?select=alg_set,case_id,name,case_group,alg,preferred,slot,sort,source"
+            f"&order=alg_set,sort,id&limit={PAGE}&offset={len(rows)}",
+            headers={"apikey": key, "Authorization": f"Bearer {key}", "Accept": "application/json"},
+        )
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+            page = json.loads(r.read().decode("utf-8"))
+        rows += page
+        if len(page) < PAGE:
+            return rows
 
 
 def to_sets(rows: list[dict]) -> dict[str, dict]:

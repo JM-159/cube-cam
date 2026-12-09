@@ -1,0 +1,197 @@
+{
+ "set": "PLL",
+ "title": "PLL",
+ "description": "Move the last-layer pieces to their places.",
+ "alternatives": true,
+ "cases": [
+  {
+   "id": "Aa",
+   "name": "Aa-perm",
+   "group": "Adjacent Corner Swap",
+   "algs": [
+    "F U2 R' D' R U' R' D R U' F'",
+    "F' U2 R' D R U' R' D' R U' F"
+   ]
+  },
+  {
+   "id": "Ab",
+   "name": "Ab-perm",
+   "group": "Adjacent Corner Swap",
+   "algs": [
+    "F U R' D' R U R' D R U2 F'",
+    "F' U R' D R U R' D' R U2 F"
+   ]
+  },
+  {
+   "id": "F",
+   "name": "F-perm",
+   "group": "Adjacent Corner Swap",
+   "algs": [
+    "L R2 U R U R2 U' R' U' R2 U' R U2 L' U R'",
+    "L' R2 U' R' U' R2 U R U R2 U R' U2 L U' R"
+   ]
+  },
+  {
+   "id": "Ga",
+   "name": "Ga-perm",
+   "group": "Adjacent Corner Swap",
+   "algs": [
+    "D' R2 U R' U R' U' R U' R2 U' D R' U R",
+    "D' U R2 U R' U R' U' R U' R2 U' D R' U R"
+   ]
+  },
+  {
+   "id": "Gb",
+   "name": "Gb-perm",
+   "group": "Adjacent Corner Swap",
+   "algs": [
+    "D R' U' R D' U R2 U R' U R U' R U' R2",
+    "R' U' R D' U R2 U R' U R U' R U' R2 D"
+   ]
+  },
+  {
+   "id": "Gc",
+   "name": "Gc-perm",
+   "group": "Adjacent Corner Swap",
+   "algs": [
+    "D R2 U' R U' R U R' U R2 U D' R U' R'",
+    "D U R2 U' R U' R U R' U R2 U D' R U' R'"
+   ]
+  },
+  {
+   "id": "Gd",
+   "name": "Gd-perm",
+   "group": "Adjacent Corner Swap",
+   "algs": [
+    "D' R U R' D U' R2 U' R U' R' U R' U R2",
+    "R U R' D U' R2 U' R U' R' U R' U R2 D'"
+   ]
+  },
+  {
+   "id": "Ja",
+   "name": "Ja-perm",
+   "group": "Adjacent Corner Swap",
+   "algs": [
+    "L' R' U2 R U R' U2 L U' R",
+    "R' U L' U2 R U' R' U2 R L"
+   ]
+  },
+  {
+   "id": "Jb",
+   "name": "Jb-perm",
+   "group": "Adjacent Corner Swap",
+   "algs": [
+    "L R U2 R' U' R U2 L' U R'",
+    "R U' L U2 R' U R U2 R' L'"
+   ]
+  },
+  {
+   "id": "Ra",
+   "name": "Ra-perm",
+   "group": "Adjacent Corner Swap",
+   "algs": [
+    "R U' R F2 U R U R U' R' U' F2 R2",
+    "R2 F2 U R U R' U' R' U' F2 R' U R'"
+   ]
+  },
+  {
+   "id": "Rb",
+   "name": "Rb-perm",
+   "group": "Adjacent Corner Swap",
+   "algs": [
+    "R' U2 R U2 R' F R U R' U' R' F' R2",
+    "R' U R U R' U' R' D' R U R' D R U2 R"
+   ]
+  },
+  {
+   "id": "T",
+   "name": "T-perm",
+   "group": "Adjacent Corner Swap",
+   "algs": [
+    "F R U' R' U R U R2 F' R U R U' R'",
+    "D R2 U' R2 U R2 D' U R2 U R2 U' R2"
+   ]
+  },
+  {
+   "id": "E",
+   "name": "E-perm",
+   "group": "Diagonal Corner Swap",
+   "algs": [
+    "R' F' U2 F U' F' R' U2 R U R' U R F U' R",
+    "R' U F' R' U' R U' R' U2 R F U F' U2 F R"
+   ]
+  },
+  {
+   "id": "Na",
+   "name": "Na-perm",
+   "group": "Diagonal Corner Swap",
+   "algs": [
+    "L U' R U2 L' U L R' U' R U2 L' U R'",
+    "L U' R U2 L' U R' L U' R U2 L' U R'"
+   ]
+  },
+  {
+   "id": "Nb",
+   "name": "Nb-perm",
+   "group": "Diagonal Corner Swap",
+   "algs": [
+    "L' U R' U2 L U' L' R U R' U2 L U' R",
+    "L' U R' U2 L U' R L' U R' U2 L U' R"
+   ]
+  },
+  {
+   "id": "V",
+   "name": "V-perm",
+   "group": "Diagonal Corner Swap",
+   "algs": [
+    "R U' R2 U L U' R U R L' U R' U2 R U2 R'",
+    "R U2 R' U2 R U' L R' U' R' U L' U' R2 U R'"
+   ]
+  },
+  {
+   "id": "Y",
+   "name": "Y-perm",
+   "group": "Diagonal Corner Swap",
+   "algs": [
+    "F U F' R2 F U' F' U' R2 U R2 U R2",
+    "R2 U' R2 U' R2 U F U F' R2 F U' F'"
+   ]
+  },
+  {
+   "id": "H",
+   "name": "H-perm",
+   "group": "Edges Only",
+   "algs": [
+    "R2 U2 R U2 R2 U2 R2 U2 R U2 R2",
+    "R2 U2 R' U2 R2 U2 R2 U2 R' U2 R2"
+   ]
+  },
+  {
+   "id": "Ua",
+   "name": "Ua-perm",
+   "group": "Edges Only",
+   "algs": [
+    "R U' R U R U R U' R' U' R2",
+    "R2 U' R' U' R U R U R U' R"
+   ]
+  },
+  {
+   "id": "Ub",
+   "name": "Ub-perm",
+   "group": "Edges Only",
+   "algs": [
+    "R' U R' U' R' U' R' U R U R2",
+    "R2 U R U R' U' R' U' R' U R'"
+   ]
+  },
+  {
+   "id": "Z",
+   "name": "Z-perm",
+   "group": "Edges Only",
+   "algs": [
+    "R U R' U R' U' R' U R U' R' U' R2 U R",
+    "R U R2 U' R' U' R U R' U' R' U R' U R"
+   ]
+  }
+ ]
+}

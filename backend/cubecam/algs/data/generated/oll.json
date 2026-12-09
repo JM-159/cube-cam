@@ -1,0 +1,521 @@
+{
+ "set": "OLL",
+ "title": "OLL",
+ "description": "Make the whole top layer one colour.",
+ "alternatives": true,
+ "cases": [
+  {
+   "id": "OLL 1",
+   "name": "Dot 1",
+   "group": "Dot",
+   "algs": [
+    "F' U2 F2 R' F' R U2 F R' F' R",
+    "R U2 R2 F R F' U' F' U' F R U' R'"
+   ]
+  },
+  {
+   "id": "OLL 2",
+   "name": "Dot 2",
+   "group": "Dot",
+   "algs": [
+    "F R' F' R U2 F R' F' R2 U2 R'",
+    "F R U R' U' F' U2 F U R U' R' F'"
+   ]
+  },
+  {
+   "id": "OLL 3",
+   "name": "Dot 3",
+   "group": "Dot",
+   "algs": [
+    "F U2 F R' F' R U R U R' U F'",
+    "R' U' F' U F R F R U R' U' F'"
+   ]
+  },
+  {
+   "id": "OLL 4",
+   "name": "Dot 4",
+   "group": "Dot",
+   "algs": [
+    "F U' R U' R' U' R' F R F' U2 F'",
+    "F U R U' R' F' R' F' U' F U R"
+   ]
+  },
+  {
+   "id": "OLL 5",
+   "name": "Square 5",
+   "group": "Square Shape",
+   "algs": [
+    "F' U' F2 R' F' R2 U' R'",
+    "R' U' R' F R F2 U F R"
+   ]
+  },
+  {
+   "id": "OLL 6",
+   "name": "Square 6",
+   "group": "Square Shape",
+   "algs": [
+    "F R U' R' U R U2 R' U' F'",
+    "R U R2 F R F2 U F"
+   ]
+  },
+  {
+   "id": "OLL 7",
+   "name": "Small lightning 7",
+   "group": "Small Lightning Bolt",
+   "algs": [
+    "F R' F' R U2 R U2 R'",
+    "F U R U2 R' U2 R U R' F'"
+   ]
+  },
+  {
+   "id": "OLL 8",
+   "name": "Small lightning 8",
+   "group": "Small Lightning Bolt",
+   "algs": [
+    "R U2 R' U2 R' F R F'",
+    "R U2 R' U' F' U' F R U' R'"
+   ]
+  },
+  {
+   "id": "OLL 9",
+   "name": "Fish 9",
+   "group": "Fish Shape",
+   "algs": [
+    "R' U' F' U F U' R U' R' U2 R",
+    "R' U' R F R' F' U F R F'"
+   ]
+  },
+  {
+   "id": "OLL 10",
+   "name": "Fish 10",
+   "group": "Fish Shape",
+   "algs": [
+    "R U R' U F' U F U' R U2 R'",
+    "F U F' R' F R U' R' F' R"
+   ]
+  },
+  {
+   "id": "OLL 11",
+   "name": "Small lightning 11",
+   "group": "Small Lightning Bolt",
+   "algs": [
+    "F R U' R2 U2 R2 U R2 U R U' F'",
+    "R U2 F R2 U' R2 U R2 U F' U R'"
+   ]
+  },
+  {
+   "id": "OLL 12",
+   "name": "Small lightning 12",
+   "group": "Small Lightning Bolt",
+   "algs": [
+    "R' U R U' F R' U' R' U' R U R2 F'",
+    "F U R U2 R' U R U R' U R U' R' F'"
+   ]
+  },
+  {
+   "id": "OLL 13",
+   "name": "Knight move 13",
+   "group": "Knight Move Shape",
+   "algs": [
+    "F U R U2 R' U' R U R' F'",
+    "F R U R2 U' R F' R' U R"
+   ]
+  },
+  {
+   "id": "OLL 14",
+   "name": "Knight move 14",
+   "group": "Knight Move Shape",
+   "algs": [
+    "R' U' F' U2 F U F' U' F R",
+    "R' F' R U2 R' U' R U' R' U2 F R"
+   ]
+  },
+  {
+   "id": "OLL 15",
+   "name": "Knight move 15",
+   "group": "Knight Move Shape",
+   "algs": [
+    "R' U2 R U R' F U R U' R' F' R",
+    "R' F' U' F U R2 U R' U R U2 R'"
+   ]
+  },
+  {
+   "id": "OLL 16",
+   "name": "Knight move 16",
+   "group": "Knight Move Shape",
+   "algs": [
+    "R' U2 R2 U R2 F' U F R2 U' R'",
+    "R' F R U R' U' F' R U' R' U2 R"
+   ]
+  },
+  {
+   "id": "OLL 17",
+   "name": "Dot 17",
+   "group": "Dot",
+   "algs": [
+    "R' F' U2 F2 U R U' R' F' U2 R",
+    "F R U2 R2 U' F' U F R U2 F'"
+   ]
+  },
+  {
+   "id": "OLL 18",
+   "name": "Dot 18",
+   "group": "Dot",
+   "algs": [
+    "F R' F' R2 U R' F' U2 F R U2 R'",
+    "R U2 R' F' U2 F R U' R2 F R F'"
+   ]
+  },
+  {
+   "id": "OLL 19",
+   "name": "Dot 19",
+   "group": "Dot",
+   "algs": [
+    "R' U2 F R U R' U' F2 U2 F R",
+    "F U2 R' F' U' F U R2 U2 R' F'"
+   ]
+  },
+  {
+   "id": "OLL 20",
+   "name": "Dot X",
+   "group": "Dot",
+   "algs": [
+    "R U' R2 F2 U' R F R' U F2 R2 U R'",
+    "R U' R2 F2 U' R F' R' U F2 R2 U R'"
+   ]
+  },
+  {
+   "id": "OLL 21",
+   "name": "H (OCLL)",
+   "group": "Cross",
+   "algs": [
+    "R U R' U R U' R' U R U2 R'",
+    "R' U' R U' R' U R U' R' U2 R"
+   ]
+  },
+  {
+   "id": "OLL 22",
+   "name": "Pi (OCLL)",
+   "group": "Cross",
+   "algs": [
+    "R' U2 R2 U R2 U R2 U2 R'",
+    "L U' R' U L' U R U R' U R"
+   ]
+  },
+  {
+   "id": "OLL 23",
+   "name": "Headlights (OCLL)",
+   "group": "Cross",
+   "algs": [
+    "R2 D R' U2 R D' R' U2 R'",
+    "F U' R' U R U F' R' U2 R"
+   ]
+  },
+  {
+   "id": "OLL 24",
+   "name": "Chameleon (OCLL)",
+   "group": "Cross",
+   "algs": [
+    "R' U' R F R' U R U' F'",
+    "R U R D R' U' R D' R2"
+   ]
+  },
+  {
+   "id": "OLL 25",
+   "name": "Bowtie (OCLL)",
+   "group": "Cross",
+   "algs": [
+    "F U R' U' R F' R' U R",
+    "R2 D R' U R D' R' U' R'"
+   ]
+  },
+  {
+   "id": "OLL 26",
+   "name": "Antisune (OCLL)",
+   "group": "Cross",
+   "algs": [
+    "R' U' R U' R' U2 R",
+    "L' U R U' L U R'"
+   ]
+  },
+  {
+   "id": "OLL 27",
+   "name": "Sune (OCLL)",
+   "group": "Cross",
+   "algs": [
+    "R' U2 R U R' U R",
+    "L U' R' U L' U' R"
+   ]
+  },
+  {
+   "id": "OLL 28",
+   "name": "Stealth",
+   "group": "Corners Oriented",
+   "algs": [
+    "F R' U' R' U' R U R U R U' F'",
+    "F R' U' R' U' R' U R U R U F'"
+   ]
+  },
+  {
+   "id": "OLL 29",
+   "name": "Awkward 29",
+   "group": "Awkward Shape",
+   "algs": [
+    "F R' U' R2 U' R2 U2 R U' F'",
+    "R' U2 R2 U R' U' R' U2 F R F'"
+   ]
+  },
+  {
+   "id": "OLL 30",
+   "name": "Awkward 30",
+   "group": "Awkward Shape",
+   "algs": [
+    "F U R U2 R' U' R U2 R' U' F'",
+    "F U R U' R' U R' U' R F' R' U R"
+   ]
+  },
+  {
+   "id": "OLL 31",
+   "name": "P 31",
+   "group": "P Shape",
+   "algs": [
+    "R' U' F' U' F U R U2 R' U' R",
+    "R U2 R' U' F' U F U R U2 R'"
+   ]
+  },
+  {
+   "id": "OLL 32",
+   "name": "P 32",
+   "group": "P Shape",
+   "algs": [
+    "R U2 R' U' F' U F R U' R'",
+    "F U R' U' F' U F R F'"
+   ]
+  },
+  {
+   "id": "OLL 33",
+   "name": "T 33",
+   "group": "T Shape",
+   "algs": [
+    "F R U' R' U R U R' F'",
+    "R U R' F' U' F R U' R'"
+   ]
+  },
+  {
+   "id": "OLL 34",
+   "name": "C 34",
+   "group": "C Shape",
+   "algs": [
+    "R' U' R F R2 U' R' U R U R F'",
+    "R' U' R F R' F' U R U2 R U2 R'"
+   ]
+  },
+  {
+   "id": "OLL 35",
+   "name": "Fish 35",
+   "group": "Fish Shape",
+   "algs": [
+    "R' U' F R' F' R2 U' R' U2 R",
+    "F' U2 F2 R' F' R F' U2 F"
+   ]
+  },
+  {
+   "id": "OLL 36",
+   "name": "W 36",
+   "group": "W Shape",
+   "algs": [
+    "R U R2 F' U' F U R2 U2 R'",
+    "R U R' U' F' U2 F U R U R'"
+   ]
+  },
+  {
+   "id": "OLL 37",
+   "name": "Fish 37",
+   "group": "Fish Shape",
+   "algs": [
+    "F R U' R' U' R U R' F'",
+    "R U R' F' U F R U' R'"
+   ]
+  },
+  {
+   "id": "OLL 38",
+   "name": "W 38",
+   "group": "W Shape",
+   "algs": [
+    "R U R' U F' U F U2 R U' R'",
+    "R' U' F' U F U2 R U R' U R"
+   ]
+  },
+  {
+   "id": "OLL 39",
+   "name": "Big lightning 39",
+   "group": "Big Lightning Bolt",
+   "algs": [
+    "R U R' F' U' F U R U2 R'",
+    "F R' F' U' F U R U' F'"
+   ]
+  },
+  {
+   "id": "OLL 40",
+   "name": "Big lightning 40",
+   "group": "Big Lightning Bolt",
+   "algs": [
+    "F' U' F R U R' U' F' U2 F",
+    "D R' F R U R' U' F' U R D'"
+   ]
+  },
+  {
+   "id": "OLL 41",
+   "name": "Awkward 41",
+   "group": "Awkward Shape",
+   "algs": [
+    "F U R2 D R' U' R D' R2 F'",
+    "R U2 R' U' R U' R2 F' U' F U R"
+   ]
+  },
+  {
+   "id": "OLL 42",
+   "name": "Awkward 42",
+   "group": "Awkward Shape",
+   "algs": [
+    "R' U R U2 R' U' F' U F U R",
+    "F R' F' R U2 R' U' R2 U' R2 U2 R"
+   ]
+  },
+  {
+   "id": "OLL 43",
+   "name": "P 43",
+   "group": "P Shape",
+   "algs": [
+    "R' U' F' U F R",
+    "R' U' F R' F' R U R"
+   ]
+  },
+  {
+   "id": "OLL 44",
+   "name": "P 44",
+   "group": "P Shape",
+   "algs": [
+    "D F U R U' R' F' D'",
+    "D' F U R U' R' F' D"
+   ]
+  },
+  {
+   "id": "OLL 45",
+   "name": "T 45",
+   "group": "T Shape",
+   "algs": [
+    "R' F' U' F U R",
+    "D F R U R' U' F' D'"
+   ]
+  },
+  {
+   "id": "OLL 46",
+   "name": "C 46",
+   "group": "C Shape",
+   "algs": [
+    "R' F' U' F R U' R' U2 R",
+    "F U F R' F' R U' F'"
+   ]
+  },
+  {
+   "id": "OLL 47",
+   "name": "L 47",
+   "group": "Small L Shape",
+   "algs": [
+    "F R' F' R U2 R U' R' U R U2 R'",
+    "R' F' U' F U F' U' F U R"
+   ]
+  },
+  {
+   "id": "OLL 48",
+   "name": "L 48",
+   "group": "Small L Shape",
+   "algs": [
+    "F R' F' U2 R U R' U R2 U2 R'",
+    "R U2 R' U' R U R' U2 R' F R F'"
+   ]
+  },
+  {
+   "id": "OLL 49",
+   "name": "L 49",
+   "group": "Small L Shape",
+   "algs": [
+    "F R' F2 R U2 R U2 R' F",
+    "R F' U2 F U2 F R2 F' R"
+   ]
+  },
+  {
+   "id": "OLL 50",
+   "name": "L 50",
+   "group": "Small L Shape",
+   "algs": [
+    "F' R U2 R' U2 R' F2 R F'",
+    "R' F R2 F' U2 F' U2 F R'"
+   ]
+  },
+  {
+   "id": "OLL 51",
+   "name": "I 51",
+   "group": "I Shape",
+   "algs": [
+    "F U R' U' F' U R U2 R U2 R'",
+    "R U2 R' U2 R' U' F U R U' F'"
+   ]
+  },
+  {
+   "id": "OLL 52",
+   "name": "I 52",
+   "group": "I Shape",
+   "algs": [
+    "R' F' U' F U' R U R' U R",
+    "R' U' R U' R' U F' U F R"
+   ]
+  },
+  {
+   "id": "OLL 53",
+   "name": "L 53",
+   "group": "Small L Shape",
+   "algs": [
+    "F R U R' U' R U' R' U R U R' F'",
+    "R2 U2 F R F' R2 U' R2 U' R' U2 R'"
+   ]
+  },
+  {
+   "id": "OLL 54",
+   "name": "L 54",
+   "group": "Small L Shape",
+   "algs": [
+    "F R U R2 U' F' U R U2 R U2 R'",
+    "R U2 R' U2 R' U' F U R2 U' R' F'"
+   ]
+  },
+  {
+   "id": "OLL 55",
+   "name": "I 55",
+   "group": "I Shape",
+   "algs": [
+    "R U2 R2 U' R U' R' U2 F R F'",
+    "R' F U R U' R2 F' R2 U R' U' R"
+   ]
+  },
+  {
+   "id": "OLL 56",
+   "name": "I 56",
+   "group": "I Shape",
+   "algs": [
+    "F U R' U2 R' U R' U' R U2 R U F'",
+    "F R U R' U2 R' U2 R U F' R' U R"
+   ]
+  },
+  {
+   "id": "OLL 57",
+   "name": "Mohawk / H",
+   "group": "Corners Oriented",
+   "algs": [
+    "F U R' U' R' U' R' U R U R F'",
+    "F U' R' U' R' U' R U R U R F'"
+   ]
+  }
+ ]
+}

@@ -139,6 +139,7 @@ class Library:
     oll: dict = field(default_factory=dict)
     pll: dict = field(default_factory=dict)
     problems: list[str] = field(default_factory=list)
+    checks: dict[str, list[str]] = field(default_factory=dict)  # extra sets: set -> problems
 
 
 def regrip(alg: list[str]) -> list[str]:
@@ -257,22 +258,41 @@ def build(sets: dict[str, list[Case]]) -> Library:
 # where each set came from: "supabase", "cache" (last copy from Supabase) or "files"
 SOURCES: dict[str, str] = {}
 
+CFOP_SETS = ("F2L", "OLL", "PLL")  # the sets the solver and the analysis use
+GENERATED_DIR = DATA_DIR / "generated"
+
+
+def _file_for(name: str) -> Path | None:
+    """The file a set comes from when Supabase doesn't have it (None when there's none)."""
+    if name in CFOP_SETS:
+        return DATA_DIR / f"{name.lower()}.json"
+    path = GENERATED_DIR / f"{name.lower()}.json"
+    return path if path.exists() else None
+
 
 @lru_cache(maxsize=1)
 def default_library() -> Library:
-    """Sets from the Cube Cam Supabase project when it's set up (see remote.py), else the files."""
+    """Sets from the Cube Cam Supabase project when it's set up (see remote.py), else the files.
+
+    Only F2L, OLL and PLL are used to solve and analyse; the other sets (COLL, ZBLL, ...) are
+    loaded to be shown and checked."""
     from . import remote
+    from .sets import ORDER
 
     remote_sets, origin = remote.load()
     sets = {}
-    for s in ("F2L", "OLL", "PLL"):
+    for s in ORDER:
         if s in remote_sets and remote_sets[s]["cases"]:
             sets[s] = _load_set(s, raw=remote_sets[s])
             SOURCES[s] = origin
-        else:
-            sets[s] = _load_set(s)
+        elif (path := _file_for(s)) is not None:
+            sets[s] = _load_set(s, path)
             SOURCES[s] = "files"
-    return build(sets)
+    lib = build(sets)
+    from .check import check_extra
+
+    lib.checks = {s: check_extra(s, cases) for s, cases in sets.items() if s not in CFOP_SETS}
+    return lib
 
 
 def reload() -> Library:
@@ -284,8 +304,8 @@ def all_algs() -> list[tuple[Case, list[str]]]:
     """Every algorithm in the library (used to recognise algs inside a reconstruction)."""
     lib = default_library()
     out = []
-    for cases in lib.cases.values():
-        for c in cases:
+    for name in CFOP_SETS:
+        for c in lib.cases.get(name, []):
             for a in c.algs:
                 out.append((c, a))
     return out

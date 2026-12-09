@@ -280,6 +280,8 @@ export const api = {
       report: string[];
       origin?: Record<string, "supabase" | "cache" | "files">;
       sets: Record<string, { id: string; name: string; group: string; algs: string[]; preferred: number; source: string }[]>;
+      order?: string[];
+      info?: Record<string, { title: string; text: string; cases: number; solver: boolean }>;
     }>("/algs"),
   analyze: (scramble: string, solution: string, total_time: number | null) =>
     call<Analysis>("/analyze", { scramble, solution, total_time }),

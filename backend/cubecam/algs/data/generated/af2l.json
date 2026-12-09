@@ -1,0 +1,540 @@
+{
+ "set": "AF2L",
+ "title": "Advanced F2L",
+ "description": "Insert a pair straight into the back-right slot without rotating. The back-left slot uses the mirror.",
+ "cases": [
+  {
+   "id": "BR 1",
+   "name": "Both pieces in the top layer #1",
+   "group": "Both pieces in the top layer",
+   "algs": [
+    "R' U R",
+    "R' U2 R",
+    "R' U' R U R' U R"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 2",
+   "name": "Both pieces in the top layer #2",
+   "group": "Both pieces in the top layer",
+   "algs": [
+    "R' U' R",
+    "R' U R U R' U R",
+    "R' U2 R U' R' U2 R"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 3",
+   "name": "Both pieces in the top layer #3",
+   "group": "Both pieces in the top layer",
+   "algs": [
+    "B U B'",
+    "R' F' U F U2 R",
+    "R' U F R' F' R U' R"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 4",
+   "name": "Both pieces in the top layer #4",
+   "group": "Both pieces in the top layer",
+   "algs": [
+    "B U' B'",
+    "B U2 B'",
+    "R' F' U' F R"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 5",
+   "name": "Both pieces in the top layer #5",
+   "group": "Both pieces in the top layer",
+   "algs": [
+    "R' U R U R' U' R",
+    "R' U' R U' R' U' R",
+    "R U R' U R' U' R2 U' R'"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 6",
+   "name": "Both pieces in the top layer #6",
+   "group": "Both pieces in the top layer",
+   "algs": [
+    "R' U R U' R' U' R",
+    "R2 U' R U' R' U2 R2",
+    "R' U' R' U' R U' R' U2 R2"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 7",
+   "name": "Both pieces in the top layer #7",
+   "group": "Both pieces in the top layer",
+   "algs": [
+    "R' U' R U' R' U R",
+    "R' U R U2 R' U' R",
+    "R' U' R U2 R' U2 R"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 8",
+   "name": "Both pieces in the top layer #8",
+   "group": "Both pieces in the top layer",
+   "algs": [
+    "R' U' R U R' U2 R",
+    "R' U' R U2 R' U R",
+    "R' F' U' F U2 R"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 9",
+   "name": "Both pieces in the top layer #9",
+   "group": "Both pieces in the top layer",
+   "algs": [
+    "R' U2 R U R' U' R",
+    "R U2 R2 U' R2 U' R2 U' R",
+    "R' U R U' R' U' R U' R' U' R"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 10",
+   "name": "Both pieces in the top layer #10",
+   "group": "Both pieces in the top layer",
+   "algs": [
+    "R' U2 R U' R' U R",
+    "R' U2 R U2 R' U2 R",
+    "R' U' F R' F' R2"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 11",
+   "name": "Both pieces in the top layer #11",
+   "group": "Both pieces in the top layer",
+   "algs": [
+    "R' U2 R U R' U2 R",
+    "R' U2 R U2 R' U R",
+    "R' U' F' U2 F U' R"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 12",
+   "name": "Both pieces in the top layer #12",
+   "group": "Both pieces in the top layer",
+   "algs": [
+    "R U2 R2 U' R2 U' R'",
+    "R U R' U R U2 R2 U' R",
+    "R2 U2 R U R' U R U R"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 13",
+   "name": "Both pieces in the top layer #13",
+   "group": "Both pieces in the top layer",
+   "algs": [
+    "R2 U2 R U R' U R2",
+    "R U R' U R U2 R2 U R",
+    "R U2 R' U' R U' R2 U' R"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 14",
+   "name": "Both pieces in the top layer #14",
+   "group": "Both pieces in the top layer",
+   "algs": [
+    "R2 F' U' F U R2",
+    "R' F R U R' U' F' R",
+    "R' F R' F' R2 U R' U' R"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 15",
+   "name": "Both pieces in the top layer #15",
+   "group": "Both pieces in the top layer",
+   "algs": [
+    "R2 U' F' U F R2",
+    "R' U' F' U F U2 R",
+    "R' U2 F R' F' R U' R"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 16",
+   "name": "Both pieces in the top layer #16",
+   "group": "Both pieces in the top layer",
+   "algs": [
+    "F R U R2 U' R F'",
+    "F U R U' R' F' R' U' R",
+    "R U2 R U2 R' U2 F R2 F'"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 17",
+   "name": "Both pieces in the top layer #17",
+   "group": "Both pieces in the top layer",
+   "algs": [
+    "R U2 R U' R U R' U2 R'",
+    "R' U2 F' U' F U' R",
+    "R2 U2 R' U R U' R U2 R2"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 18",
+   "name": "Both pieces in the top layer #18",
+   "group": "Both pieces in the top layer",
+   "algs": [
+    "R' U F' U F U2 R",
+    "R' U R U2 B U B'",
+    "R2 F R F' R U R' U2 R"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 19",
+   "name": "Both pieces in the top layer #19",
+   "group": "Both pieces in the top layer",
+   "algs": [
+    "R' U' R B U B'",
+    "F R2 U' R2 U R2 U F'",
+    "F U R U' R' F' R' U R"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 20",
+   "name": "Both pieces in the top layer #20",
+   "group": "Both pieces in the top layer",
+   "algs": [
+    "R' U' F R' F' R U' R",
+    "R' U2 R U' B U B'",
+    "R' U' R F R U R2 U' R F'"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 21",
+   "name": "Both pieces in the top layer #21",
+   "group": "Both pieces in the top layer",
+   "algs": [
+    "R' U' R' U' F' U F R2",
+    "R' U2 R' U' F' U F R2",
+    "F R U R' U' F' R' U' R"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 22",
+   "name": "Both pieces in the top layer #22",
+   "group": "Both pieces in the top layer",
+   "algs": [
+    "R' F' U2 F R U R' U' R",
+    "F U R2 U' R2 U R2 U' F'",
+    "F R U R U' R' U R2 U' F'"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 23",
+   "name": "Both pieces in the top layer #23",
+   "group": "Both pieces in the top layer",
+   "algs": [
+    "R' U2 F R U R' U' F' R",
+    "F U R2 U' R' U R U' R F'",
+    "F U R' U' R2 U R2 U' R F'"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 24",
+   "name": "Both pieces in the top layer #24",
+   "group": "Both pieces in the top layer",
+   "algs": [
+    "R' U R2 U2 F R' F' U2 R'",
+    "R' U2 R2 U2 F R' F' U2 R'",
+    "R' U F' U F2 R' F' R2"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 25",
+   "name": "Corner in top, edge in slot #25",
+   "group": "Corner in top, edge in slot",
+   "algs": [
+    "R' U R U R' U2 R",
+    "R' U R U2 R' U R",
+    "R' F' U2 F U2 R"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 26",
+   "name": "Corner in top, edge in slot #26",
+   "group": "Corner in top, edge in slot",
+   "algs": [
+    "R' U' R U2 R' U' R",
+    "R' U2 R U' R' U' R",
+    "R' U2 F' U2 F R"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 27",
+   "name": "Corner in top, edge in slot #27",
+   "group": "Corner in top, edge in slot",
+   "algs": [
+    "R2 U' R2 U' R2 U2 R2",
+    "R2 U2 R2 U R2 U R2",
+    "R' U F' U' F U' R"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 28",
+   "name": "Corner in top, edge in slot #28",
+   "group": "Corner in top, edge in slot",
+   "algs": [
+    "R' F R' F' R U' R",
+    "R' U R U B U B'",
+    "R' U' R U B U' B'"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 29",
+   "name": "Corner in top, edge in slot #29",
+   "group": "Corner in top, edge in slot",
+   "algs": [
+    "R' U R' F R F' R",
+    "B U' B' R' U2 R",
+    "B U2 B' R' U' R"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 30",
+   "name": "Corner in top, edge in slot #30",
+   "group": "Corner in top, edge in slot",
+   "algs": [
+    "B U B' U R' U' R",
+    "B U B' U' R' U R",
+    "B U' B' U' R' U' R"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 31",
+   "name": "Corner in slot, edge in top #31",
+   "group": "Corner in slot, edge in top",
+   "algs": [
+    "R' U R U' R' U R",
+    "R' U R U2 R' U2 R",
+    "R' F' U2 F U' R"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 32",
+   "name": "Corner in slot, edge in top #32",
+   "group": "Corner in slot, edge in top",
+   "algs": [
+    "R' U' R U R' U' R",
+    "R' U2 R U2 R' U' R",
+    "R' U F' U2 F R"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 33",
+   "name": "Corner in slot, edge in top #33",
+   "group": "Corner in slot, edge in top",
+   "algs": [
+    "R U R U R U' R' U' R'",
+    "R U R U R' U' R' U' R'",
+    "R U R U R2 U' R' U' R'"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 34",
+   "name": "Corner in slot, edge in top #34",
+   "group": "Corner in slot, edge in top",
+   "algs": [
+    "R' U2 R' F R F' R",
+    "R' U2 R B U2 B'",
+    "R' U' R U' B U2 B'"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 35",
+   "name": "Corner in slot, edge in top #35",
+   "group": "Corner in slot, edge in top",
+   "algs": [
+    "F R2 U R2 U' R2 F'",
+    "R U2 F R' F' U2 R'",
+    "R' U2 F' U F U2 R"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 36",
+   "name": "Corner in slot, edge in top #36",
+   "group": "Corner in slot, edge in top",
+   "algs": [
+    "R' U R B U B'",
+    "R' F U R U' R' F' U R",
+    "R B' R' B U' R' U R"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 37",
+   "name": "Both pieces in the slot #37",
+   "group": "Both pieces in the slot",
+   "algs": [
+    "R' U2 R' U' R U' R' U2 R2",
+    "R' U R U' R' U2 R U' R' U R",
+    "R' U' R U2 R' U R U' R' U' R"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 38",
+   "name": "Both pieces in the slot #38",
+   "group": "Both pieces in the slot",
+   "algs": [
+    "R2 U2 R U R' U R U2 R",
+    "R' U R U R' U' R U R' U2 R",
+    "R' U R U R' U' R U2 R' U R"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 39",
+   "name": "Both pieces in the slot #39",
+   "group": "Both pieces in the slot",
+   "algs": [
+    "R' U R' U' F' U F R2",
+    "R' U2 F' U' F2 R' F' R2",
+    "R2 U' R U' R' U2 F R F' R"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 40",
+   "name": "Both pieces in the slot #40",
+   "group": "Both pieces in the slot",
+   "algs": [
+    "R2 F' U' F U R U' R",
+    "R2 F R F2 U F U2 R",
+    "R' F R' F' U2 R U R' U R2"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  },
+  {
+   "id": "BR 41",
+   "name": "Both pieces in the slot #41",
+   "group": "Both pieces in the slot",
+   "algs": [
+    "F R' U R2 U' R' F' R' U' R",
+    "R' U R F R U R2 U' R F'",
+    "F R2 F' U' R U2 R2 U' R' U' R'"
+   ],
+   "preferred": 0,
+   "source": "generated",
+   "slot": "BR"
+  }
+ ]
+}

@@ -7,6 +7,11 @@ Coverage is measured against *every* possible position:
   F2L: 149 positions of one pair (41 cases x AUF)      -> 41 cases
   OLL: 216 orientation states of the last layer        -> 57 cases (+ solved)
   PLL: 288 permutation states of the last layer        -> 21 cases (+ solved)
+
+The other sets (Advanced F2L, COLL, WV, SV, VLS, OLLCP, ZBLL) are checked algorithm by
+algorithm with ``sets.classify``: each must start from a state of its set (e.g. a COLL keeps F2L
+and the edge orientation), every algorithm of a case must solve the same case, no two cases may
+be the same, and the set must have all its cases.
 """
 
 from __future__ import annotations
@@ -112,8 +117,33 @@ def _pll_canon(rel: str):
     return min(out)
 
 
+def check_extra(name: str, cases) -> list[str]:
+    """Problems with a set checked by ``sets.classify`` (empty when every algorithm is right)."""
+    from . import sets
+
+    problems, seen = [], {}
+    for c in cases:
+        keys = set()
+        for a in c.algs:
+            key = sets.classify(name, sets.start_state(name, a))
+            if key is None:
+                problems.append(f"{c.id}: '{fmt(a)}' is not a {sets.INFO[name][0]} algorithm")
+            else:
+                keys.add(key)
+        if len(keys) > 1:
+            problems.append(f"{c.id}: its algorithms solve {len(keys)} different cases")
+        for k in keys:
+            if k in seen and seen[k] != c.id:
+                problems.append(f"{c.id} and {seen[k]} are the same case")
+            seen.setdefault(k, c.id)
+    want = sets.INFO[name][2]
+    if len(seen) != want:
+        problems.append(f"{len(seen)} of {want} cases")
+    return problems
+
+
 def report(lib):
-    ok = not lib.problems
+    ok = not lib.problems and not any(lib.checks.values())
     out = []
 
     # F2L
@@ -159,6 +189,16 @@ def report(lib):
             pll_ids.setdefault(cls, set()).add(e.case.id)
     out.append(f"PLL: {len(classes) - len(missing_pll)}/{len(classes)} cases covered")
 
+    from .sets import INFO, ORDER
+
+    for name in ORDER:
+        if name in lib.checks:
+            cases = lib.cases.get(name, [])
+            n_algs = sum(len(c.algs) for c in cases)
+            bad = lib.checks[name]
+            out.append(f"{INFO[name][0]}: {len(cases)}/{INFO[name][2]} cases, {n_algs} algorithms "
+                       + ("checked" if not bad else f"with {len(bad)} problems"))
+
     # The same case recognised under two different ids usually means one alg is wrong.
     dup = [f"OLL ids {sorted(i)} solve the same case" for i in ids_by_class.values() if len(i) > 1]
     dup += [f"PLL ids {sorted(i)} solve the same case" for i in pll_ids.values() if len(i) > 1]
@@ -169,9 +209,10 @@ def report(lib):
         for cid in sorted(all_ids - hit):
             dup.append(f"{name} id {cid} is never used (its algorithm solves a case another id covers)")
 
-    if lib.problems:
+    if lib.problems or any(lib.checks.values()):
         out.append("Problems:")
         out += ["  - " + p for p in lib.problems]
+        out += [f"  - {name} {p}" for name, ps in lib.checks.items() for p in ps]
     if dup:
         ok = False
         out.append("Duplicates / unused:")

@@ -1,0 +1,331 @@
+{
+ "set": "WV",
+ "title": "Winter Variation",
+ "description": "Last pair connected in the top layer, one R U' R' from solved, top edges oriented: insert it and orient the corners. Leaves PLL.",
+ "cases": [
+  {
+   "id": "WV 0000",
+   "name": "Corners 0000",
+   "group": "Corners oriented",
+   "algs": [
+    "R U' R'",
+    "U R' U' R2 U' R' U R' U R",
+    "U' R' U2 R U R U' R2 U2 R"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "WV 2022",
+   "name": "Corners 2022",
+   "group": "3 corners twisted",
+   "algs": [
+    "U R U2 R'",
+    "R U2 L' U R' U' L",
+    "R' U' R2 U' R2 U2 R2 U2 R'"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "WV 1110",
+   "name": "Corners 1110",
+   "group": "3 corners twisted",
+   "algs": [
+    "R U R' U' R U' R'",
+    "R U' R' U' R' U' R U' R' U2 R",
+    "R U R2 U' R2 U' R' U R' U R"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "WV 1212",
+   "name": "Corners 1212",
+   "group": "4 corners twisted",
+   "algs": [
+    "U R U' R' U R U2 R'",
+    "U R U L' U R' U' L",
+    "U R U2 R' U' R' U2 R U R' U R"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "WV 0111",
+   "name": "Corners 0111",
+   "group": "3 corners twisted",
+   "algs": [
+    "U R' U' R2 U' R2 U2 R",
+    "R U' R' U' R U2 R' U' R U' R'",
+    "R U' R' U2 R' U' R U' R' U2 R"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "WV 0120",
+   "name": "Corners 0120",
+   "group": "2 corners twisted",
+   "algs": [
+    "U' L' U R U' R' L",
+    "U' L' U R U' L R'",
+    "R' U' R2 U' R2 U2 R U' R U' R'"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "WV 2010",
+   "name": "Corners 2010",
+   "group": "2 corners twisted",
+   "algs": [
+    "L' U2 R U R' U2 L",
+    "U' L' U2 R U2 R' U2 L",
+    "U2 L' U2 R U' R' U2 L"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "WV 1101",
+   "name": "Corners 1101",
+   "group": "3 corners twisted",
+   "algs": [
+    "R U' R2 U' R U' R' U2 R",
+    "R U' R' U R U2 R' U' R U' R'",
+    "R U' R2 U L U' R U L'"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "WV 0222",
+   "name": "Corners 0222",
+   "group": "3 corners twisted",
+   "algs": [
+    "R U' R2 U2 R U R' U R",
+    "R U' R' U R U R' U R U2 R'",
+    "U' R' U2 R U R U' R' U R' U R"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "WV 0012",
+   "name": "Corners 0012",
+   "group": "2 corners twisted",
+   "algs": [
+    "R2 D R' U' R D' R2",
+    "D U' R' U R' U' R' U R2 D'",
+    "D U' R' U R' U' R' U R2 U D'"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "WV 2211",
+   "name": "Corners 2211",
+   "group": "4 corners twisted",
+   "algs": [
+    "R U R2 U' R2 U' R2 U2 R",
+    "U' R' U2 R U R' U R2 U2 R'",
+    "R' U' R2 U R2 U R2 U' R2 U R"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "WV 1020",
+   "name": "Corners 1020",
+   "group": "2 corners twisted",
+   "algs": [
+    "R2 U' L' U R' U' R' L",
+    "U2 L U' R U L' U R'",
+    "R2 U' L' U R' U' L R'"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "WV 2100",
+   "name": "Corners 2100",
+   "group": "2 corners twisted",
+   "algs": [
+    "U R U2 R2 U' R U' R' U2 R",
+    "U R' U2 R2 U R2 U R2 U' R'",
+    "U R U2 R' U R U2 R' U' R U' R'"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "WV 2220",
+   "name": "Corners 2220",
+   "group": "3 corners twisted",
+   "algs": [
+    "U L' U R U' L U2 R'",
+    "U R2 D R' U2 R D' R2",
+    "R U' R' U R' U2 R U R' U R"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "WV 1221",
+   "name": "Corners 1221",
+   "group": "4 corners twisted",
+   "algs": [
+    "U R U2 R2 U2 R U R' U R",
+    "U R U2 R' U R U R' U R U2 R'",
+    "U2 R U2 R U2 R2 U' R2 U' R' U' R'"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "WV 2121",
+   "name": "Corners 2121",
+   "group": "4 corners twisted",
+   "algs": [
+    "R U R' U' R U R' U' R U' R'",
+    "U' R' U' R U R U' R' U2 R' U2 R",
+    "U' R' U' R U' R' U2 R U2 R U R'"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "WV 2202",
+   "name": "Corners 2202",
+   "group": "3 corners twisted",
+   "algs": [
+    "R U' R' U' R U R' U R U2 R'",
+    "R U' R' U2 R' U2 R U R' U R",
+    "U2 R' U2 R U2 R U R' U' R' U R"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "WV 1011",
+   "name": "Corners 1011",
+   "group": "3 corners twisted",
+   "algs": [
+    "R U' R' U R' U' R U' R' U2 R",
+    "R U' R' U2 R U2 R' U' R U' R'",
+    "U R U2 R' U R' U2 R U R' U R"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "WV 2001",
+   "name": "Corners 2001",
+   "group": "2 corners twisted",
+   "algs": [
+    "U' R' F' R U2 R U2 R' F",
+    "U R U R' U2 L R U' R' U L'",
+    "U R U R' U2 R L U' R' U L'"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "WV 1002",
+   "name": "Corners 1002",
+   "group": "2 corners twisted",
+   "algs": [
+    "R' D' R U R' D R2 U2 R'",
+    "R' U' R' F R U R2 U' R' F'",
+    "U L' R U R' U' L R U2 R'"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "WV 0102",
+   "name": "Corners 0102",
+   "group": "2 corners twisted",
+   "algs": [
+    "R U R D R' U2 R D' R2",
+    "R2 D R' U R D' R' U2 R'",
+    "U R U2 R' U R' U' R U' R' U2 R"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "WV 2112",
+   "name": "Corners 2112",
+   "group": "4 corners twisted",
+   "algs": [
+    "U F' R U2 R' U2 R' F R",
+    "U2 R2 U' R' U R' U R' U R' U' R",
+    "U F2 R U2 R' U2 R' F2 R"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "WV 0021",
+   "name": "Corners 0021",
+   "group": "2 corners twisted",
+   "algs": [
+    "L' U2 R U' R' U' R U' R' L",
+    "U L' U R U' L R' U' R U' R'",
+    "U L' U R U' R' L U' R U' R'"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "WV 0201",
+   "name": "Corners 0201",
+   "group": "2 corners twisted",
+   "algs": [
+    "U R U' R' U R U' R' U R U2 R'",
+    "R U' R D' R U' R' D R U R",
+    "R' U' R' U2 R U2 R' U2 R' U R' U2 R"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "WV 0210",
+   "name": "Corners 0210",
+   "group": "2 corners twisted",
+   "algs": [
+    "U' R U' R' U2 R U' R' U2 R U R'",
+    "U2 R' D' R U2 R' D R2 U' R'",
+    "U2 L U' R' U' R2 U' R2 U2 R L'"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "WV 1200",
+   "name": "Corners 1200",
+   "group": "2 corners twisted",
+   "algs": [
+    "R U2 R' U2 L R U' R' U L'",
+    "R U2 R' U2 R L U' R' U L'",
+    "R U' R2 U' R' D' R U R' D R2"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "WV 1122",
+   "name": "Corners 1122",
+   "group": "4 corners twisted",
+   "algs": [
+    "U R' U L U' R2 U L' U R'",
+    "U' R2 U R' U R U2 R2 U' R U R'",
+    "U' R2 U R' U R' U' R U R U2 R2"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  }
+ ]
+}

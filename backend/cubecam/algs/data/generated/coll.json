@@ -1,0 +1,511 @@
+{
+ "set": "COLL",
+ "title": "COLL",
+ "description": "With the top edges oriented: orient and place the corners, keeping the edges oriented. Leaves an edge-only PLL.",
+ "cases": [
+  {
+   "id": "T 1",
+   "name": "T 1",
+   "group": "T",
+   "algs": [
+    "R' U' R F R' U R U' F'",
+    "R' U' R' D' R U R' D R2",
+    "L' R U R U' L U R' U' R'"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "T 2",
+   "name": "T 2",
+   "group": "T",
+   "algs": [
+    "R U R D R' U' R D' R2",
+    "L R' U' R' U L' U' R U R",
+    "R U R' U' L' U R U' R' L"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "T 3",
+   "name": "T 3",
+   "group": "T",
+   "algs": [
+    "L U' R U L' R' U2 R U R'",
+    "L U' R U R' L' U2 R U R'",
+    "L' U R' U' L R U2 R' U' R"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "T 4",
+   "name": "T 4",
+   "group": "T",
+   "algs": [
+    "R U2 R' U' R U' R2 U2 R U R' U R",
+    "R' U2 R U R' U R2 U2 R' U' R U' R'",
+    "R U R2 U' R2 U' R2 U2 R U' R U' R'"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "T 5",
+   "name": "T 5",
+   "group": "T",
+   "algs": [
+    "F U' R' U2 R U F' U' R' U2 R",
+    "L U2 R' U2 R U2 L' U2 R' U2 R",
+    "L' U2 R U2 R' U2 L U2 R U2 R'"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "T 6",
+   "name": "T 6",
+   "group": "T",
+   "algs": [
+    "R' U F' R' U2 R U2 F U' R' U R2",
+    "R2 U' R U F' U2 R' U2 R F U' R",
+    "L R2 U' R' U L' R U R' U2 R U2 R2"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "U 1",
+   "name": "U 1",
+   "group": "U",
+   "algs": [
+    "R2 D R' U2 R D' R' U2 R'",
+    "R' U L' U R U' L U2 R' U R",
+    "R' U2 R U' L U2 R' U R U2 L'"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "U 2",
+   "name": "U 2",
+   "group": "U",
+   "algs": [
+    "R2 D' R U2 R' D R U2 R",
+    "R U' L U' R' U L' U2 R U' R'",
+    "R U2 R' U L' U2 R U' R' U2 L"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "U 3",
+   "name": "U 3",
+   "group": "U",
+   "algs": [
+    "F U' R' U R U F' R' U2 R",
+    "R' U2 R F U' R' U' R U F'",
+    "L U2 R' U R U2 L' U' R' U2 R"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "U 4",
+   "name": "U 4",
+   "group": "U",
+   "algs": [
+    "R U R' U R U2 R2 U' R U' R' U2 R",
+    "R' U' R U' R' U2 R2 U R' U R U2 R'",
+    "R U R' U R' U2 R2 U R2 U R2 U' R'"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "U 5",
+   "name": "U 5",
+   "group": "U",
+   "algs": [
+    "R' U2 R U F U' R' U2 R U F'",
+    "R U2 R' U2 L' U2 R U2 R' U2 L",
+    "R' U2 R U2 L U2 R' U2 R U2 L'"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "U 6",
+   "name": "U 6",
+   "group": "U",
+   "algs": [
+    "L R' U L2 U2 R U' R' U2 R L2 U2 L'",
+    "L U2 L2 R' U2 R U R' U2 L2 U' R L'",
+    "L' R U' L2 U2 R' U R U2 R' L2 U2 L"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "L 1",
+   "name": "L 1",
+   "group": "L",
+   "algs": [
+    "F U R' U' R F' R' U R",
+    "R2 D' R U' R' D R U R",
+    "L R' U' R U L' U' R' U R"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "L 2",
+   "name": "L 2",
+   "group": "L",
+   "algs": [
+    "R2 D R' U R D' R' U' R'",
+    "L' R U R' U' L U R U' R'",
+    "R' U' R' U L U' R U R L'"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "L 3",
+   "name": "L 3",
+   "group": "L",
+   "algs": [
+    "R U2 R D R' U2 R D' R2",
+    "R' U' R U2 L' U R' U' L U' R",
+    "F U' R' U' R U F' U2 R' U2 R"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "L 4",
+   "name": "L 4",
+   "group": "L",
+   "algs": [
+    "R' U2 R' D' R U2 R' D R2",
+    "R U R' U2 L U' R U L' U R'",
+    "L' U2 R U R' U2 L U' R U2 R'"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "L 5",
+   "name": "L 5",
+   "group": "L",
+   "algs": [
+    "L U2 R' U R U2 L' R' U R",
+    "L U2 R' U R U2 R' L' U R",
+    "L' U2 R U' R' U2 L R U' R'"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "L 6",
+   "name": "L 6",
+   "group": "L",
+   "algs": [
+    "R U R' U R U' R' U R U' R' U R U2 R'",
+    "R U2 R' U' R U R' U' R U R' U' R U' R'",
+    "R' U' R U' R' U R U' R' U R U' R' U2 R"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "H 1",
+   "name": "H 1",
+   "group": "H",
+   "algs": [
+    "R U R' U R U' R' U R U2 R'",
+    "R U2 R' U' R U R' U' R U' R'",
+    "R' U' R U' R' U R U' R' U2 R"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "H 2",
+   "name": "H 2",
+   "group": "H",
+   "algs": [
+    "R U R' U R U L' U R' U' L",
+    "R' U' R U' R' U' L U' R U L'",
+    "R U' L' U R2 U' L R U2 R' U' R"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "H 3",
+   "name": "H 3",
+   "group": "H",
+   "algs": [
+    "R U2 R2 F U' R2 U' R2 U F' U R",
+    "R F R2 U' R2 U' R2 U2 R2 U' F' R'",
+    "R D' U R U2 R U2 R U2 R2 U D R'"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "H 4",
+   "name": "H 4",
+   "group": "H",
+   "algs": [
+    "F R U R' U' R U R' U' R U R' U' F'",
+    "F U R U' R' U R U' R' U R U' R' F'",
+    "R U2 L' R' U2 R U2 R' U2 R L U2 R'"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "Pi 1",
+   "name": "Pi 1",
+   "group": "Pi",
+   "algs": [
+    "R U2 R2 U' R2 U' R2 U2 R",
+    "R' U2 R2 U R2 U R2 U2 R'",
+    "R U R' U R U2 R2 U2 R U R' U R"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "Pi 2",
+   "name": "Pi 2",
+   "group": "Pi",
+   "algs": [
+    "L U' R' U L' U R U R' U R",
+    "L' U R U' L U' R' U' R U' R'",
+    "R U' R' U2 L R U' R2 U L' U' R"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "Pi 3",
+   "name": "Pi 3",
+   "group": "Pi",
+   "algs": [
+    "L U' R' U L' U' R2 U R' U R U2 R'",
+    "R' U2 R U R' U R2 U' L' U R' U' L",
+    "R U R' U F2 R U2 R' U2 R' F2 R"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "Pi 4",
+   "name": "Pi 4",
+   "group": "Pi",
+   "algs": [
+    "L' U R U' L U R2 U' R U' R' U2 R",
+    "R U2 R' U' R U' R2 U L U' R U L'",
+    "R' F2 R U2 R U2 R' F2 U' R U' R'"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "Pi 5",
+   "name": "Pi 5",
+   "group": "Pi",
+   "algs": [
+    "R' U' F U' R2 U R2 U F' R2 U2 R'",
+    "R F U R2 U2 R2 U R2 U R2 F' R'",
+    "R D' U' R2 U2 R' U2 R' U2 R' U' D R'"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "Pi 6",
+   "name": "Pi 6",
+   "group": "Pi",
+   "algs": [
+    "F R2 U' R U' R U' R' U2 R' U R2 F'",
+    "F R2 U' R U2 R U R' U R' U R2 F'",
+    "R F U' R2 U' R U' R' U2 R2 U F' R'"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "S 1",
+   "name": "S 1",
+   "group": "S",
+   "algs": [
+    "R U R' U R U2 R'",
+    "R' U2 R U R' U R",
+    "D R U R' U R U2 R' D'"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "S 2",
+   "name": "S 2",
+   "group": "S",
+   "algs": [
+    "L U' R' U L' U' R",
+    "R U' L' U R' U' L",
+    "F R' U R U' F' U R' U' R"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "S 3",
+   "name": "S 3",
+   "group": "S",
+   "algs": [
+    "L' R U R' U' L U2 R U2 R'",
+    "R2 D' R U2 R' D R2 U R' U R",
+    "L R' U L' U' R U2 L U2 L'"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "S 4",
+   "name": "S 4",
+   "group": "S",
+   "algs": [
+    "R' U2 R U F R' U R U' F'",
+    "R' U2 R U2 L U' R' U R L'",
+    "R U R' U R2 D R' U2 R D' R2"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "S 5",
+   "name": "S 5",
+   "group": "S",
+   "algs": [
+    "R U R' U L' U R U' L U2 R'",
+    "R' U2 L U' R U L' U R' U R",
+    "L U L' U R' U L U' R U2 L'"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "S 6",
+   "name": "S 6",
+   "group": "S",
+   "algs": [
+    "F R' U2 R F' R' F U2 F' R",
+    "R U R' U R U' R D R' U' R D' R2",
+    "R2 D' R U' R' D R U' R U R' U R"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "AS 1",
+   "name": "AS 1",
+   "group": "AS",
+   "algs": [
+    "R U2 R' U' R U' R'",
+    "R' U' R U' R' U2 R",
+    "D R U2 R' U' R U' R' D'"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "AS 2",
+   "name": "AS 2",
+   "group": "AS",
+   "algs": [
+    "L' U R U' L U R'",
+    "R' U L U' R U L'",
+    "R' U R U' F U R' U' R F'"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "AS 3",
+   "name": "AS 3",
+   "group": "AS",
+   "algs": [
+    "F U R' U' R F' U' R' U2 R",
+    "L R' U' R U L' U2 R' U2 R",
+    "R2 D R' U2 R D' R2 U' R U' R'"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "AS 4",
+   "name": "AS 4",
+   "group": "AS",
+   "algs": [
+    "R U2 R' U2 L' U R U' R' L",
+    "R' U' R U' R2 D' R U2 R' D R2",
+    "L U2 L' U2 R' U L U' R L'"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "AS 5",
+   "name": "AS 5",
+   "group": "AS",
+   "algs": [
+    "R U2 L' U R' U' L U' R U' R'",
+    "R' U' R U' L U' R' U L' U2 R",
+    "L U2 R' U L' U' R U' L U' L'"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "AS 6",
+   "name": "AS 6",
+   "group": "AS",
+   "algs": [
+    "R' F U2 F' R F R' U2 R F'",
+    "R' U' R U' R' U R' D' R U R' D R2",
+    "R2 D R' U R D' R' U R' U' R U' R'"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "O 1",
+   "name": "O 1",
+   "group": "O (corners oriented)",
+   "algs": [
+    "L R U2 R' U' R U2 L' U R'",
+    "L' R' U2 R U R' U2 L U' R",
+    "R U' L U2 R' U R U2 R' L'"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  },
+  {
+   "id": "O 2",
+   "name": "O 2",
+   "group": "O (corners oriented)",
+   "algs": [
+    "L U' R U2 L' U L R' U' R U2 L' U R'",
+    "L U' R U2 L' U R' L U' R U2 L' U R'",
+    "L' U R' U2 L U' L' R U R' U2 L U' R"
+   ],
+   "preferred": 0,
+   "source": "generated"
+  }
+ ]
+}
