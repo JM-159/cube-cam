@@ -323,7 +323,7 @@ export function HistoryPage() {
           note: `Saved solve from ${when(full.created_at)}.`,
         }),
       );
-      window.location.hash = "#/analyze";
+      window.location.hash = "#/solve";
     } catch (e) {
       setError(((e as ApiError).errors ?? [String(e)]).join(" "));
       setBusy(null);
@@ -359,7 +359,7 @@ export function HistoryPage() {
           <p>
             Analyze a solve, typed or from a video, then choose Save to history. Your times and pauses show up here.
           </p>
-          <a className="btn btn-hot" href="#/analyze">
+          <a className="btn btn-hot" href="#/solve">
             Analyze a solve
           </a>
         </div>

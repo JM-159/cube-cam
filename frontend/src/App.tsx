@@ -1,22 +1,21 @@
 import { useEffect, useState } from "react";
 import { AlgorithmsPage } from "./pages/AlgorithmsPage";
-import { AnalyzePage } from "./pages/AnalyzePage";
 import { HistoryPage } from "./pages/HistoryPage";
 import { SolvePage } from "./pages/SolvePage";
-import { VideoPage } from "./pages/VideoPage";
 
 const ROUTES = {
   solve: { label: "Solve", render: () => <SolvePage /> },
-  analyze: { label: "Analyze a solve", render: () => <AnalyzePage /> },
-  video: { label: "Solve video", render: () => <VideoPage /> },
   history: { label: "History", render: () => <HistoryPage /> },
   algorithms: { label: "Algorithms", render: () => <AlgorithmsPage /> },
 } as const;
 type Route = keyof typeof ROUTES;
 
+/** Analyze and Solve video are now part of Solve; their old links still land there. */
+const OLD: Record<string, Route> = { analyze: "solve", video: "solve" };
+
 function current(): Route {
   const h = window.location.hash.replace("#/", "");
-  return h in ROUTES ? (h as Route) : "solve";
+  return h in ROUTES ? (h as Route) : (OLD[h] ?? "solve");
 }
 
 export function App() {

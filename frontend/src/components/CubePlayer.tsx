@@ -8,6 +8,8 @@ type Props = {
   /** change this to restart playback from the beginning */
   playKey: string;
   autoplay?: boolean;
+  /** show the play/step buttons (off for a cube that only shows a position) */
+  controls?: boolean;
   /** index of the move being played (or last played), null at the start */
   onMoveIndex?: (index: number | null) => void;
 };
@@ -21,7 +23,7 @@ type MoveInfo = {
 };
 
 /** cubing.js TwistyPlayer: the animated 3D cube with play/step controls. */
-export function CubePlayer({ setup, alg, mask, playKey, autoplay = false, onMoveIndex }: Props) {
+export function CubePlayer({ setup, alg, mask, playKey, autoplay = false, controls = true, onMoveIndex }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const player = useRef<TwistyPlayer | null>(null);
   const report = useRef(onMoveIndex);
@@ -31,7 +33,7 @@ export function CubePlayer({ setup, alg, mask, playKey, autoplay = false, onMove
     const p = new TwistyPlayer({
       puzzle: "3x3x3",
       background: "none",
-      controlPanel: "bottom-row",
+      controlPanel: controls ? "bottom-row" : "none",
       hintFacelets: "floating",
       backView: "none",
       tempoScale: 1.6,

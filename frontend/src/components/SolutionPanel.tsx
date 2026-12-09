@@ -74,44 +74,67 @@ export function SolutionPanel({ cfop, optimal, optimalNote }: Props) {
       }))
     : [];
 
+  const playBtn = (label: string) => (
+    <button type="button" className="btn" onClick={() => setPlayCount((n) => n + 1)}>
+      {label}
+    </button>
+  );
+
   return (
     <section className="solution" aria-label="Solution">
-      {view && <CubePlayer setup={view.setup} alg={view.alg} mask={view.mask} playKey={`${view.key}-${playCount}`} autoplay={playCount > 0} onMoveIndex={setActive} />}
-      {cfop && !cfop.exact_colors && (
-        <p className="note">Your colour scheme isn't the standard one, so the 3D cube shows the same position in standard colours.</p>
-      )}
+      <div className="solution-side">
+        {view && <CubePlayer setup={view.setup} alg={view.alg} mask={view.mask} playKey={`${view.key}-${playCount}`} autoplay={playCount > 0} onMoveIndex={setActive} />}
+        {cfop && !cfop.exact_colors && (
+          <p className="note">Your colour scheme isn't the standard one, so the 3D cube shows the same position in standard colours.</p>
+        )}
 
-      <div className="tabs" role="tablist" aria-label="Solution type">
-        <button role="tab" aria-selected={tab === "cfop"} className="tab" onClick={() => { setTab("cfop"); setActive(null); }} disabled={!cfop}>
-          CFOP <span className="tab-count">{cfop ? cfop.total_moves : "–"}</span>
-        </button>
-        <button
-          role="tab"
-          aria-selected={tab === "shortest"}
-          className="tab"
-          onClick={() => { setTab("shortest"); setActive(null); }}
-          disabled={!optimal}
-          title={optimal ? undefined : optimalNote ?? undefined}
-        >
-          Shortest <span className="tab-count">{optimal ? optimal.length : "–"}</span>
-        </button>
+        <div className="tabs" role="tablist" aria-label="Solution type">
+          <button role="tab" aria-selected={tab === "cfop"} className="tab" onClick={() => { setTab("cfop"); setActive(null); }} disabled={!cfop}>
+            CFOP <span className="tab-count">{cfop ? cfop.total_moves : "–"}</span>
+          </button>
+          <button
+            role="tab"
+            aria-selected={tab === "shortest"}
+            className="tab"
+            onClick={() => { setTab("shortest"); setActive(null); }}
+            disabled={!optimal}
+            title={optimal ? undefined : optimalNote ?? undefined}
+          >
+            Shortest <span className="tab-count">{optimal ? optimal.length : "–"}</span>
+          </button>
+        </div>
+
+        {tab === "cfop" && cfop && (
+          <>
+            <div className="split" aria-label="Moves per phase">
+              {split.map((p) => (
+                <div key={p.key} className={`split-seg seg-${p.key}`} style={{ flexGrow: Math.max(p.moves, 1) }}>
+                  <span className="split-label">{p.label}</span>
+                  <span className="split-num">{p.moves}</span>
+                </div>
+              ))}
+            </div>
+            <p className="summary">
+              {cfop.total_moves} moves{cfop.total_rotations ? `, ${cfop.total_rotations} rotation${cfop.total_rotations > 1 ? "s" : ""}` : ""}.
+              Pick a step to watch just that part.
+            </p>
+            <div className="row-actions">
+              {playBtn(`Play ${sel < 0 ? "solution" : "step"}`)}
+              <CopyButton text={cfop.moves.join(" ")} />
+            </div>
+          </>
+        )}
+        {tab === "shortest" && optimal && (
+          <div className="row-actions">
+            {playBtn("Play solution")}
+            <CopyButton text={optimal.moves.join(" ")} />
+          </div>
+        )}
+        {tab === "cfop" && optimalNote && !optimal && <p className="note">{optimalNote}</p>}
       </div>
 
-      {tab === "cfop" && cfop && (
-        <div role="tabpanel" className="tabpanel">
-          <div className="split" aria-label="Moves per phase">
-            {split.map((p) => (
-              <div key={p.key} className={`split-seg seg-${p.key}`} style={{ flexGrow: Math.max(p.moves, 1) }}>
-                <span className="split-label">{p.label}</span>
-                <span className="split-num">{p.moves}</span>
-              </div>
-            ))}
-          </div>
-          <p className="summary">
-            {cfop.total_moves} moves{cfop.total_rotations ? `, ${cfop.total_rotations} rotation${cfop.total_rotations > 1 ? "s" : ""}` : ""}.
-            Pick a step to watch just that part.
-          </p>
-
+      <div className="solution-main" role="tabpanel">
+        {tab === "cfop" && cfop && (
           <ol className="steps">
             <li>
               <button className={`step${sel === -1 ? " is-sel" : ""}`} onClick={() => pick(-1)} aria-pressed={sel === -1}>
@@ -131,32 +154,19 @@ export function SolutionPanel({ cfop, optimal, optimalNote }: Props) {
               </li>
             ))}
           </ol>
-          <div className="row-actions">
-            <button type="button" className="btn" onClick={() => setPlayCount((n) => n + 1)}>
-              Play {sel < 0 ? "solution" : "step"}
-            </button>
-            <CopyButton text={cfop.moves.join(" ")} />
-          </div>
-        </div>
-      )}
+        )}
 
-      {tab === "shortest" && optimal && (
-        <div role="tabpanel" className="tabpanel">
-          <p className="summary">
-            The fewest moves the computer found: {optimal.length}. Useful for checking a position, not for learning.
-          </p>
-          <p className="big-moves">
-            <MoveList moves={optimal.moves} active={active} />
-          </p>
-          <div className="row-actions">
-            <button type="button" className="btn" onClick={() => setPlayCount((n) => n + 1)}>
-              Play solution
-            </button>
-            <CopyButton text={optimal.moves.join(" ")} />
-          </div>
-        </div>
-      )}
-      {tab === "cfop" && optimalNote && !optimal && <p className="note">{optimalNote}</p>}
+        {tab === "shortest" && optimal && (
+          <>
+            <p className="summary">
+              The fewest moves the computer found: {optimal.length}. Useful for checking a position, not for learning.
+            </p>
+            <p className="big-moves">
+              <MoveList moves={optimal.moves} active={active} />
+            </p>
+          </>
+        )}
+      </div>
     </section>
   );
 }

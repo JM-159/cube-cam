@@ -19,8 +19,6 @@ const fmtT = (t: number) => `${t.toFixed(2)} s`;
 const kept: {
   file: File | null;
   url: string | null;
-  scramble: string;
-  solution: string;
   jobId: string | null;
   result: VideoResult | null;
   edits: { moves: Move[]; start: number; end: number } | null;
@@ -29,8 +27,6 @@ const kept: {
 } = {
   file: null,
   url: null,
-  scramble: "",
-  solution: "",
   jobId: null,
   result: null,
   edits: null,
@@ -39,25 +35,29 @@ const kept: {
 };
 
 type Prepared = { id: string; status: "uploading" | "preparing" | "ready" | "error"; progress: number; duration: number | null };
+type Job = { id: string; status: string; progress: number };
 
 /** Typed moves without // comments. */
-const stripComments = (text: string) =>
+export const stripComments = (text: string) =>
   text
     .split("\n")
     .map((l) => l.split("//")[0])
     .join(" ")
     .trim();
 
-/** Hand the solve to the Analyze page (it reads this once on load). */
+/** Hand a saved solve to the Solve page (it reads this once on load). */
 export const ANALYZE_HANDOFF = "cubecam.analyze";
 
-export function VideoPage() {
+/**
+ * The solve video: upload, the playable copy, the analysis job and its result.
+ * The page around it supplies the scramble and the typed moves.
+ */
+export function useVideo() {
   const [file, setFile] = useState<File | null>(kept.file);
   const [url, setUrl] = useState<string | null>(kept.url);
-  const [scramble, setScramble] = useState(kept.scramble);
-  const [solution, setSolution] = useState(kept.solution);
   const [errors, setErrors] = useState<string[]>([]);
-  const [job, setJob] = useState<{ id: string; status: string; progress: number } | null>(null);
+  const [job, setJob] = useState<Job | null>(null);
+  const [typedMoves, setTypedMoves] = useState(false);
   const [result, setResult] = useState<VideoResult | null>(kept.result);
   const [prepared, setPrepared] = useState<Prepared | null>(
     kept.uploadId ? { id: kept.uploadId, status: "ready", progress: 1, duration: null } : null,
@@ -65,9 +65,9 @@ export function VideoPage() {
   const [marks, setMarks] = useState(kept.marks);
 
   useEffect(() => {
-    Object.assign(kept, { file, url, scramble, solution, result, marks });
+    Object.assign(kept, { file, url, result, marks });
     if (!result) kept.edits = null;
-  }, [file, url, scramble, solution, result, marks]);
+  }, [file, url, result, marks]);
 
   // upload as soon as a video is chosen: the server makes a copy every browser can play
   const pick = async (f: File | undefined) => {
@@ -114,7 +114,8 @@ export function VideoPage() {
     return () => window.clearTimeout(t);
   }, [prepared]);
 
-  const start = async () => {
+  /** Start reading the video; when something is missing the reason goes in errors. */
+  const analyze = async (scramble: string, solution: string) => {
     setErrors([]);
     if (!file && !kept.uploadId) return setErrors(["Choose a video of your solve first."]);
     if (!prepared || prepared.status !== "ready") return setErrors(["Wait until the video is ready, then mark the solve."]);
@@ -122,8 +123,12 @@ export function VideoPage() {
     if (marks.start !== null && marks.end !== null && marks.end <= marks.start)
       return setErrors(["The solve has to end after it starts. Mark the start and end again."]);
     try {
-      const { id } = await api.analyzePrepared(prepared.id, scramble, stripComments(solution), marks.start, marks.end);
+      const moves = stripComments(solution);
+      const { id } = await api.analyzePrepared(prepared.id, scramble, moves, marks.start, marks.end);
       kept.jobId = id;
+      kept.edits = null;
+      setTypedMoves(!!moves);
+      setResult(null);
       setJob({ id, status: "queued", progress: 0 });
     } catch (e) {
       setErrors((e as ApiError).errors ?? [String(e)]);
@@ -147,115 +152,144 @@ export function VideoPage() {
     return () => window.clearTimeout(t);
   }, [job]);
 
-  if (result && url) {
-    return <VideoEditor key={url} url={url} result={result} jobId={kept.jobId} onNew={() => { setResult(null); setJob(null); }} />;
+  /** Forget the video and start again. */
+  const clear = () => {
+    Object.assign(kept, { file: null, url: null, jobId: null, result: null, edits: null, uploadId: null, marks: { start: null, end: null } });
+    setFile(null);
+    setUrl(null);
+    setResult(null);
+    setJob(null);
+    setPrepared(null);
+    setErrors([]);
+    setMarks({ start: null, end: null });
+  };
+
+  const working = !!job && job.status !== "done" && job.status !== "error";
+  const progressText = !job
+    ? ""
+    : job.status === "tracking"
+      ? typedMoves
+        ? "Timing your moves…"
+        : "Working out the moves…"
+      : job.status === "queued"
+        ? "Starting…"
+        : `Reading the video… ${Math.round(job.progress * 100)}%`;
+
+  return {
+    file,
+    url,
+    prepared,
+    ready: !!url && prepared?.status === "ready",
+    marks,
+    setMarks,
+    errors,
+    job,
+    working,
+    progressText,
+    result,
+    jobId: kept.jobId,
+    pick,
+    analyze,
+    clear,
+  };
+}
+
+/** The upload area: a drop zone, then the playable copy with the solve marks. */
+export function VideoDrop({ v }: { v: ReturnType<typeof useVideo> }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [over, setOver] = useState(false);
+  const busy = v.working || v.prepared?.status === "uploading" || v.prepared?.status === "preparing";
+
+  if (v.result && v.url) {
+    return (
+      <div className="drop is-done">
+        <p className="drop-done">
+          <strong>{v.file?.name ?? "Your video"}</strong> is read. Check the moves below.
+        </p>
+        <button type="button" className="btn-quiet" onClick={v.clear}>
+          Use another video
+        </button>
+      </div>
+    );
   }
 
-  const busy = !!job && job.status !== "error";
   return (
-    <div className="video-page">
-      <section className="input" aria-labelledby="vid-h">
-        <h1 id="vid-h">Analyze a solve video</h1>
-        <p className="lede">
-          Upload a video of your solve with its scramble, and type the moves you did: Cube Cam times every move
-          from the video, so you get real splits, turning speed and pauses. Leave the moves out and it makes a rough
-          first guess instead.
-        </p>
-        <form
-          className="an-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void start();
-          }}
-        >
-          <label htmlFor="vid-file">Video</label>
-          <input id="vid-file" type="file" accept="video/*,.mov" onChange={(e) => void pick(e.target.files?.[0])} disabled={busy} />
-          <label htmlFor="vid-scramble">Scramble</label>
-          <input
-            id="vid-scramble"
-            value={scramble}
-            onChange={(e) => setScramble(e.target.value)}
-            placeholder="D2 B' R2 U F2 L' B D' R U2"
-            spellCheck={false}
-            autoComplete="off"
-            autoCapitalize="off"
-            disabled={busy}
-          />
-          <label htmlFor="vid-solution">
-            Your moves <span className="optional">(recommended)</span>
-          </label>
-          <textarea
-            id="vid-solution"
-            value={solution}
-            onChange={(e) => setSolution(e.target.value)}
-            rows={6}
-            spellCheck={false}
-            placeholder={"z2 B U' R' U R' F L  // cross\nU L' U U L  // F2L 1\n…"}
-            disabled={busy}
-          />
-          <div className="row-actions">
-            <button type="submit" className="btn btn-hot" disabled={busy} aria-busy={busy}>
-              {busy ? "Analyzing…" : "Analyze video"}
+    <div
+      className={`drop${over ? " is-over" : ""}${v.ready ? " has-video" : ""}`}
+      onDragOver={(e) => {
+        if (busy) return;
+        e.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setOver(false);
+        if (!busy) void v.pick(e.dataTransfer.files?.[0]);
+      }}
+    >
+      <input
+        ref={input}
+        id="vid-file"
+        type="file"
+        accept="video/*,.mov"
+        className="sr-only"
+        tabIndex={-1}
+        onChange={(e) => {
+          void v.pick(e.target.files?.[0]);
+          e.target.value = "";
+        }}
+      />
+      {v.ready && v.url ? (
+        <>
+          <div className="drop-head">
+            <p className="drop-title">{v.file?.name ?? "Your video"}</p>
+            <button type="button" className="btn-quiet" onClick={v.clear} disabled={v.working}>
+              Remove video
             </button>
           </div>
-        </form>
-        {job && busy && (
-          <div className="vid-progress" role="status">
-            <div className="vid-bar">
-              <i style={{ width: `${Math.round(job.progress * 100)}%` }} />
-            </div>
-            <p>
-              {job.status === "tracking"
-                ? solution.trim() ? "Timing your moves…" : "Working out the moves…"
-                : job.status === "queued"
-                  ? "Uploading…"
-                  : `Reading the video… ${Math.round(job.progress * 100)}%`}
-            </p>
+          <SolveMarker url={v.url} marks={v.marks} onMarks={v.setMarks} disabled={v.working} />
+        </>
+      ) : v.prepared && (v.prepared.status === "uploading" || v.prepared.status === "preparing") ? (
+        <div className="vid-progress" role="status">
+          <p className="drop-title">{v.file?.name ?? "Your video"}</p>
+          <div className="vid-bar">
+            <i style={{ width: `${Math.round(v.prepared.progress * 100)}%` }} />
           </div>
-        )}
-        {errors.length > 0 && (
-          <div className="errors" role="alert">
-            {errors.map((e, i) => (
-              <p key={i}>{e}</p>
-            ))}
+          <p>
+            {v.prepared.status === "uploading"
+              ? "Uploading the video…"
+              : `Making a copy your browser can play… ${Math.round(v.prepared.progress * 100)}%`}
+          </p>
+        </div>
+      ) : (
+        <div className="drop-empty">
+          <span className="drop-icon" aria-hidden="true" />
+          <div>
+            <p className="drop-title">Upload a video of your solve</p>
+            <p className="drop-hint">Drop it here, or choose a file. Any phone video of one solve works.</p>
           </div>
-        )}
-        <details className="howto" open>
+          <button type="button" className="btn-quiet" onClick={() => input.current?.click()}>
+            Choose video
+          </button>
+        </div>
+      )}
+      {!v.ready && (
+        <details className="howto">
           <summary>How to film a solve Cube Cam can read</summary>
           <ul>
             <li>Camera still, straight in front of you, a little above the cube. The face towards you is what gets read.</li>
             <li>Scramble with white on top and green in front, as the scramble is written.</li>
             <li>Even light, no shine on the stickers, and the cube large in the picture.</li>
             <li>Hold still for a moment before and after the solve; short pauses help the reading.</li>
-            <li>Send the original file (from WhatsApp, as a Document) so it isn&apos;t shrunk. Any phone video works: Cube Cam makes a copy your browser can play.</li>
+            <li>Send the original file (from WhatsApp, as a Document) so it isn&apos;t shrunk.</li>
           </ul>
           <p className="note">
             The video goes to the Cube Cam server on this computer. The original is deleted once the playable copy is
             made; the copy is deleted when the server restarts or after 20 newer videos.
           </p>
         </details>
-      </section>
-      <div className="output">
-        {url && prepared?.status === "ready" ? (
-          <SolveMarker url={url} marks={marks} onMarks={setMarks} disabled={busy} />
-        ) : prepared && (prepared.status === "uploading" || prepared.status === "preparing") ? (
-          <div className="vid-progress" role="status">
-            <div className="vid-bar">
-              <i style={{ width: `${Math.round(prepared.progress * 100)}%` }} />
-            </div>
-            <p>
-              {prepared.status === "uploading"
-                ? "Uploading the video…"
-                : `Making a copy your browser can play… ${Math.round(prepared.progress * 100)}%`}
-            </p>
-          </div>
-        ) : (
-          <div className="empty">
-            <h2>No video yet</h2>
-            <p>Choose a video of one solve. Then mark where your first turn starts and where the cube is solved.</p>
-          </div>
-        )}
-      </div>
+      )}
     </div>
   );
 }
@@ -369,7 +403,20 @@ function SolveMarker({
   );
 }
 
-function VideoEditor({ url, result, jobId, onNew }: { url: string; result: VideoResult; jobId: string | null; onNew: () => void }) {
+export function VideoEditor({
+  url,
+  result,
+  jobId,
+  onNew,
+  onAnalyze,
+}: {
+  url: string;
+  result: VideoResult;
+  jobId: string | null;
+  onNew: () => void;
+  /** the checked moves, timed from the start of the solve */
+  onAnalyze: (scramble: string, solution: string, total: string) => void;
+}) {
   const timed = result.mode === "timed";
   const [disagree, setDisagree] = useState(result.disagreements ?? []);
   const [lastLayer, setLastLayer] = useState(result.last_layer ?? null);
@@ -532,11 +579,7 @@ function VideoEditor({ url, result, jobId, onNew }: { url: string; result: Video
       if (/^[xyz]/.test(m.move) && m.t < s0) parts.push(m.move);
       else parts.push(`${m.move}@${Math.max(0, m.t - s0).toFixed(2)}`);
     }
-    sessionStorage.setItem(
-      ANALYZE_HANDOFF,
-      JSON.stringify({ scramble: result.scramble, solution: parts.join(" "), total: Math.max(0.01, end - s0).toFixed(2) }),
-    );
-    window.location.hash = "#/analyze";
+    onAnalyze(result.scramble, parts.join(" "), Math.max(0.01, end - s0).toFixed(2));
   };
 
   const retime = async () => {
@@ -567,14 +610,14 @@ function VideoEditor({ url, result, jobId, onNew }: { url: string; result: Video
     <div className="vid-editor">
       <header className="vid-head">
         <div>
-          <h1>Check your moves</h1>
+          <h2>Check your moves</h2>
           <p className="lede">
             Play or step through the video. The 3D cube shows the moves so far; fix any move that doesn&apos;t
             match what you did.
           </p>
         </div>
         <button type="button" className="btn-quiet" onClick={onNew}>
-          Another video
+          Use another video
         </button>
       </header>
 

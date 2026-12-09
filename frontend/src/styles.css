@@ -221,18 +221,6 @@ h3 {
   margin: 0 0 24px;
 }
 
-/* ---------- layout ---------- */
-.solve {
-  display: grid;
-  grid-template-columns: minmax(0, 480px) minmax(0, 1fr);
-  gap: clamp(32px, 5vw, 64px);
-  align-items: start;
-}
-@media (max-width: 900px) {
-  .solve {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
 
 /* ---------- colour fills ---------- */
 .c-W { background: var(--W); }
@@ -774,12 +762,16 @@ input[type="file"]:disabled::file-selector-button {
   width: 100%;
   height: min(420px, 80vw);
 }
-.solution > .player {
+.solution-side > .player {
+  max-width: none;
   background: var(--card);
   border: 2px solid var(--ink);
   border-radius: 12px;
   padding: 8px 8px 4px;
   box-shadow: var(--shadow);
+}
+.solution-side .twisty {
+  height: min(340px, 80vw);
 }
 
 /* tabs: a segmented control */
@@ -1064,17 +1056,6 @@ input[type="file"]:disabled::file-selector-button {
 }
 
 /* ---------- analyze page ---------- */
-.analyze {
-  display: grid;
-  grid-template-columns: minmax(0, 400px) minmax(0, 1fr);
-  gap: clamp(32px, 5vw, 64px);
-  align-items: start;
-}
-@media (max-width: 1000px) {
-  .analyze {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
 .an-form {
   display: grid;
   gap: 6px;
@@ -1344,6 +1325,10 @@ input[type="file"]:disabled::file-selector-button {
 .tips p {
   margin: 2px 0 0;
   max-width: 68ch;
+}
+.report .tips,
+.report .tl-key {
+  max-width: 820px;
 }
 
 /* timeline */
@@ -1958,25 +1943,10 @@ input[type="file"]:disabled::file-selector-button {
 }
 
 /* ---------- solve video ---------- */
-.video-page {
-  display: grid;
-  grid-template-columns: minmax(0, 420px) minmax(0, 1fr);
-  gap: clamp(32px, 5vw, 64px);
-  align-items: start;
-}
-@media (max-width: 1000px) {
-  .video-page {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-.video-page input[type="file"] {
-  padding: 8px 0;
-  border: 0;
-  background: none;
-}
 .vid-preview {
+  display: block;
   width: 100%;
-  max-height: 70vh;
+  max-height: 46vh;
   border: 2px solid var(--ink);
   border-radius: 12px;
   background: var(--ink);
@@ -2562,6 +2532,386 @@ input[type="file"]:disabled::file-selector-button {
   bottom: 0;
   background: rgb(140 120 81 / 0.3);
   border-inline: 2px solid var(--bark);
+}
+
+/* =====================================================================
+   the Solve page: one bench, results underneath
+   ===================================================================== */
+.page-head {
+  margin-bottom: 28px;
+}
+.page-head .lede {
+  margin: 0;
+  max-width: 62ch;
+}
+
+/* left: video, scramble, cross, moves, action. right: the live cube, as tall as the left */
+.bench {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas:
+    "video cube"
+    "scramble cube"
+    "cross cube"
+    "moves cube"
+    ". cube"
+    "action cube";
+  grid-template-rows: auto auto auto auto 1fr auto;
+  column-gap: clamp(28px, 4vw, 56px);
+  align-items: start;
+}
+.bench > * {
+  min-width: 0;
+}
+.bench-video {
+  grid-area: video;
+  margin-bottom: 24px;
+}
+.bench-video .errors {
+  margin-top: 12px;
+}
+.bench-scramble {
+  grid-area: scramble;
+  margin-bottom: 22px;
+}
+.bench-cross {
+  grid-area: cross;
+  margin: 0 0 22px;
+}
+.bench-moves {
+  grid-area: moves;
+  margin: 0 0 22px;
+}
+.bench-action {
+  grid-area: action;
+  display: grid;
+  gap: 12px;
+}
+.bench-action .vid-progress,
+.bench-action .errors {
+  margin: 0;
+}
+.bench-cube {
+  grid-area: cube;
+  align-self: stretch;
+}
+
+/* the scramble line: field, then Random and Scan cube */
+.scramble-row {
+  align-items: stretch;
+}
+.scramble-tools {
+  display: flex;
+  gap: 10px;
+  flex: none;
+}
+.field-error {
+  margin: 0;
+  color: var(--bad);
+  font-size: 14px;
+  font-weight: 600;
+}
+.scramble .field-help {
+  margin: 0;
+}
+.scramble input[aria-invalid="true"] {
+  border-color: var(--bad);
+}
+
+/* the live cube */
+.cube-card {
+  position: sticky;
+  top: 20px;
+  display: grid;
+  gap: 12px;
+  padding: 16px 18px 18px;
+  background: var(--card);
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: var(--shadow-up);
+}
+.cube-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.cube-head h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.cube-live .player {
+  max-width: none;
+}
+.cube-live .twisty {
+  height: min(400px, 78vw);
+}
+.cube-caption {
+  margin: 0;
+  font-size: 15px;
+  text-align: center;
+}
+.cube-card .errors {
+  margin: 0;
+}
+.cube-missing {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 14px;
+  min-height: min(400px, 78vw);
+  padding: 24px;
+  text-align: center;
+  border: 2px dashed var(--line);
+  border-radius: var(--r);
+}
+.cube-missing p {
+  margin: 0;
+  max-width: 34ch;
+}
+.cube-net {
+  display: grid;
+  justify-items: start;
+}
+.cube-net .field-help {
+  margin: 0 0 12px;
+}
+.cube-net .net {
+  justify-self: center;
+}
+.cube-net .palette {
+  width: 100%;
+}
+.cube-net .row-actions {
+  margin: 6px 0 0;
+}
+.btn-small,
+.btn-quiet.btn-small {
+  min-height: 36px;
+  padding: 5px 12px;
+  font-size: 14px;
+  box-shadow: 2px 2px 0 var(--ink);
+}
+.btn-small:hover:not(:disabled) {
+  box-shadow: 3px 3px 0 var(--ink);
+}
+.btn-small:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 0 0 0 var(--ink);
+}
+
+/* your moves */
+.bench-moves.an-form {
+  gap: 8px;
+}
+.moves-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.an-form .moves-head label,
+.an-form .moves-foot label {
+  margin-top: 0;
+}
+.bench-moves textarea {
+  min-height: 130px;
+}
+.moves-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.moves-foot .an-time {
+  width: 7.5em;
+}
+.moves-foot .link {
+  margin-left: auto;
+}
+.bench-moves .howto {
+  margin-top: 4px;
+}
+.add-moves {
+  color: var(--bark);
+}
+
+/* the video drop zone */
+.drop {
+  padding: 18px 20px;
+  border: 2px dashed var(--gold);
+  border-radius: 14px;
+  transition: border-color 140ms, background-color 140ms, box-shadow 140ms;
+}
+.drop:not(.has-video):not(.is-done):hover {
+  border-color: var(--ink);
+  background: var(--sand-2);
+}
+.drop.is-over {
+  border-style: solid;
+  border-color: var(--ink);
+  background: var(--sand);
+  box-shadow: var(--shadow);
+}
+.drop.has-video {
+  border-style: solid;
+  border-color: var(--ink);
+  background: var(--card);
+}
+.drop.is-done {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  border-style: solid;
+  border-color: var(--ok);
+  background: var(--ok-bg);
+}
+.drop-done {
+  margin: 0;
+  color: var(--ink);
+}
+.drop-empty {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.drop-empty > div {
+  flex: 1;
+  min-width: 0;
+}
+.drop-icon {
+  position: relative;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: var(--sand);
+}
+.drop-icon::after {
+  content: "";
+  position: absolute;
+  left: 18px;
+  top: 13px;
+  border-left: 14px solid var(--ink);
+  border-top: 9px solid transparent;
+  border-bottom: 9px solid transparent;
+}
+.drop-title {
+  margin: 0;
+  font-weight: 700;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.drop-hint {
+  margin: 0;
+  font-size: 14px;
+}
+.drop .howto {
+  margin-top: 12px;
+}
+.drop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.drop .vid-progress {
+  margin: 0;
+}
+.drop .vid-progress .drop-title {
+  margin-bottom: 8px;
+}
+
+/* results: full width under the bench */
+.results {
+  margin-top: 56px;
+  padding-top: 28px;
+  border-top: 2px solid var(--ink);
+  scroll-margin-top: 16px;
+}
+.results-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 20px;
+}
+.results-head h2 {
+  margin: 0;
+}
+.results-head .note {
+  margin: 0;
+}
+
+/* the solution: the player stays in view beside the steps */
+.solution {
+  display: grid;
+  grid-template-columns: minmax(0, 400px) minmax(0, 1fr);
+  gap: clamp(28px, 4vw, 56px);
+  align-items: start;
+}
+.solution-side {
+  position: sticky;
+  top: 20px;
+}
+.solution-side .tabs {
+  margin-top: 18px;
+}
+.solution-side .row-actions {
+  margin-bottom: 0;
+}
+.solution-main .summary {
+  margin-top: 4px;
+}
+.phase-grid > div:first-child {
+  position: sticky;
+  top: 20px;
+}
+
+@media (max-width: 900px) {
+  .bench {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "video" "scramble" "cube" "cross" "moves" "action";
+    grid-template-rows: none;
+  }
+  .bench-cube {
+    margin-bottom: 22px;
+  }
+  .cube-card,
+  .solution-side,
+  .phase-grid > div:first-child {
+    position: static;
+  }
+  .solution {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 560px) {
+  .scramble-row {
+    flex-wrap: wrap;
+  }
+  .scramble-row input {
+    flex-basis: 100%;
+  }
+  .scramble-tools {
+    flex: 1 1 100%;
+  }
+  .scramble-tools .btn-quiet {
+    flex: 1;
+  }
+  .drop-empty {
+    flex-wrap: wrap;
+  }
+  .drop-empty .btn-quiet {
+    width: 100%;
+  }
 }
 
 /* ---------- motion: respect the setting ---------- */
