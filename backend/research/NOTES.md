@@ -283,3 +283,392 @@ Decoder on sample 9 with the new finder's readings (`runs/2026-12-04_1509_decode
 agreement (31 turns output), still wrong from turn 1 and not joined - the readings at the very start are
 thin (the video begins 0.8 s before the first turn, so there's almost no inspection to read the scrambled
 cube from), and the close-up filming still hides most of the cube.
+
+## Step 8, order of work step 4 - synthetic solve clips (`solvesynth.py`, 2026-12-06)
+
+The renderer for the temporal model's training data. No Blender on this machine, so it is drawn with
+OpenCV, extending the app's own renderers (`vision/render3d.py` turn motion, `tracking/synth.py`
+palettes and backgrounds). **`data/backgrounds` is never used**: it holds frames of real videos;
+only drawn backgrounds are used (`synth._BG = []`).
+
+Each clip: a random 22-move scramble, the app's CFOP solution done like a person, filmed by a still camera.
+- Solve: quarter turn 0.08-0.25 s per clip, uneven per turn (speed curve exponent 0.7-1.4), halves x1.4-1.8,
+  rotations 0.2-0.45 s; pauses before each pair (0.05-1.3 s) and before OLL/PLL (0.2-1.5 s); 5% hesitations;
+  8% regrips (the cube wobbles 4-14 deg); some U2 done as U U, the odd U U'. Inspection 0.6-3 s still.
+- Look per clip: size (640x360 to 960x540, a third portrait), 30/60 fps, field of view 45-72 deg, cube 18-60%
+  of the frame, camera 5-50 deg above and +-35 deg to the side, roll; slow drift and sway of the cube;
+  stickered (dark or white body) or stickerless palettes; light direction; white balance, washed-out
+  contrast, vignette, noise; motion blur (3 sub-frames over 30-100% of the frame time); H.264 CRF 18-32.
+- Hands: capsule palms, forearms (bare or sleeved), thumbs on the front, index and middle fingers on top and
+  back, in random skin tones. Fingers and wrist follow the turn they make (R/L/F/M/D, rotations), the
+  forearm stays; U/U' are index flicks across the top front edge; the hand goes back in 0.12 s.
+- Labels per frame (`.npz`): cube state, which move is turning and how far, every sticker's middle in the
+  picture and whether it can be seen (not behind a piece or a hand), cube pose. `.json`: scramble, every
+  move with phase and start/end, the clip's start time and start state.
+- Default 6 s clips (a random stretch of a solve, start state in the labels); `--seconds 0` = whole solve.
+
+Checks (`runs/2026-12-06_synth-renderer`):
+- Every clip replays to solved (36/36 so far). Contact sheets (`synthsheet.py`) show the label dots on the
+  visible stickers, none on covered ones.
+- The app's reader on 3 whole synthetic solves (`synthread.py`): typed-moves fit 0.948 / 0.885 / 0.752
+  (real samples 3-8: 0.921) - about as readable as real video, with a spread, not trivially easy.
+- Speed: 3.8 s per 6 s clip with 10 workers -> 5,000 clips in about 5 h, about 3 GB (on D).
+
+Known gaps: blur shows as 3 ghost copies on fast turns (real blur is continuous); hands are capsules, not
+rigged hands; no specular shine, cube-on-table shadows or rounded sticker corners; turns have no overshoot or
+corner-cutting. Next (step 4 of the plan): generate the 5,000-clip set, extract per-frame features, train
+MS-TCN + CTC, compare with real-only training (plan step 3, which needs the 30+ real solves).
+
+### Sample 10 (IMG_6184, added 2026-12-06)
+4K HLG, typed solve replays to solved. App (`runs/2026-12-06_1357_sample10`): copy 87 s; marked read 173 s,
+530 readings, typed-moves fit 0.834 (samples 3-8: 0.921), 38/73 turns seen. Last layer: OLL 25 found
+(verified), PLL guessed as two-look while the typed PLL is a one-look with rotations.
+
+### Hands made bigger (2026-12-06)
+Real crops (evalturns.py on sample 3) show fingers about one cubie wide; the first synthetic hands were a third
+of that. Finger radius 0.27 -> 0.4-0.45 (cubie = 1), palm 0.85 -> 1.05, hand scale 0.9-1.35, an optional
+finger round the front edge (half the hands). The first set1 start was stopped and deleted; set1 is rendered
+with the bigger hands.
+
+## Turn model on Kaggle (`research/kaggle/train_turns.py`, `synthpack.py`, `evalturns.py`)
+- What goes to Kaggle: only synthetic data - the 128x128 cube-following crop video of each clip and its
+  per-frame move class (`synthpack.py`), in a private dataset. No real frames. The model is tested on the
+  real samples here (`evalturns.py`), which crops the cube with the app's finder the same way.
+- Model: per-frame CNN from scratch (5 conv blocks -> 256 numbers, no downloaded weights) + 2-stage
+  MS-TCN (10 dilated layers, 96 channels) -> 55 classes per frame ("no turn" + 18 move bases x 3).
+  2.7M parameters. Cross-entropy (no-turn weight 0.3) + MS-TCN smoothing. 96-frame windows, batch 8.
+- Scores: frame accuracy, accuracy on turning frames, and move error = edit distance between the moves read
+  off the frames (runs of one class, at least 2 frames at 30 fps) and the true moves, per true move.
+- Local check: runs end to end on the RTX 2050 (100 steps); `evalturns.py` plumbing checked on sample 3.
+- Kaggle (2026-12-06): private dataset `jinmin129/cubecam-synthetic-turns` (crops + labels of set1 only:
+  5,000 clips, 674 MB). A 300-step test job ran over an hour = no GPU: the account is not phone-verified (the
+  check was rate-limited when the user tried). So the first full run trains locally on the RTX 2050
+  (`runs/2026-12-06_turns-train1`, about 1 s/step, 8,000 steps). Move to Kaggle when the account has a GPU.
+
+### First turn model: result (2026-12-06)
+Trained locally (`runs/2026-12-06_turns-train1`, 8,000 steps, 76 min). Held-out **synthetic** clips: frame
+accuracy 95.4%, turning frames 95.6%, move error 6.0%. **Real samples 3-10** (`evalturns.py`): move error 82-89%
+- it does not carry over to real video.
+- Test crops had to be fixed first: without the motion map the finder sat on sample 9's box
+  (`..._turns-train1`, 86%); with it, the finder's box shrinks onto a few stickers and the crops became
+  close-ups (`..._motioncrop` 82%, `..._fixedcrop` 82%); sized from the sticker gap (6 gaps across, like the
+  synthetic crops) they finally look like the training crops (`..._gapcrop`, 89%). So the gap is the
+  pictures themselves, not the cropping.
+- Faces only (ignoring direction): still 51-95% wrong; it outputs too few U turns and too many F/L.
+- Reading: drawn capsule hands, flat colours and drawn backgrounds are too far from real hands and plastic.
+  Options: (a) the plan's original input - the sticker model's per-frame outputs + motion (already work on
+  real video) instead of raw pixels; (b) much more realistic rendering; (c) fine-tune on real solves with
+  CTC (needs the 30+ real solves).
+
+## Option (a): turn model on the sticker model's readings (`stickerfeats.py`, `train_feats.py`, 2026-12-08)
+- Input per frame: the stickers the app's sticker model finds (with the app's finder and motion map, as the
+  app reads): position and face direction, no colour (moves are named by layer as held; colour is where drawn
+  and real differ most). Put on a 24x24 grid of +-4 sticker gaps around the cube (channels: score, score x
+  face direction x/y/z) + grey change in the cube's box (motion, scaled per clip). Training adds the
+  reader's faults: up to 65% stickers missed, empty frames, false stickers, position/direction noise.
+  Same MS-TCN as before on a small grid CNN (1.2M parameters). Real samples are read at 30 fps (every 2nd
+  frame of 60 fps). Extraction ~5 s per 6 s clip (CPU-bound), training 6,000 steps in 15 min.
+- Real readings are sparser: 6-17 stickers per frame vs ~19 on synthetic clips.
+- `runs/2026-12-08_feats-train1` (2,527 set1 clips): synthetic move error 22.7%; **real 75.1%**
+  (`2026-12-08_1738_feats-train1`; pixel model 89%). A 200-step test model already gave 73.7%.
+- `featsdiag.py` (truth timing = typed moves placed by the app's align): the model reads the user's R turns
+  as L (R: L 199, U 177, R not in the top 4); a mirrored input doesn't help (74.3%).
+- **Cause found: the camera side.** The user films themselves - the camera faces them and sees the cube's
+  back face and their fingers (sample 3 even from below, looking up at the ceiling). The synthetic camera
+  stood over the solver's shoulder (5-50 deg above, +-35 deg), seeing F and the thumbs. Renaming the
+  model's output as seen from behind (y2: R<->L, F<->B, M/S/x/z flip) gives 72.6%
+  (`..._feats-train1-behind`) - only a little better, since the model never saw views from below either.
+- Renderer changed (`solvesynth.py`): 85% of clips filmed by a camera facing the solver (`FACING`), the
+  rest over the shoulder; elevation -30..+45 deg (from below to above); forearms go down towards the body
+  (they went away from it). set2: 3,000 clips with the new camera -> `runs/2026-12-08_feats-train2`.
+- Result set2 (`runs/2026-12-08_feats-train2`, 3,000 clips, new camera): synthetic move error 45.4% (harder:
+  fingers on the near face, fewer stickers seen; set1 22.7%); **real 71.4%** (`2026-12-08_2004_feats-train2`,
+  per sample 67-79%; faces only 61.6%). Mirrored input 75.6%: the videos are not mirrored.
+- `featsdiag.py` on set2: turn timing is the main failure - 38% of true turning frames found, 70% of still
+  frames right; the user's R still comes out as U (227) or L (164) more often than R (71). (The truth timing
+  is the app's estimate, +-0.07 s per move, so frame-level numbers are rough.)
+- So far: pixels 89% -> sticker readings 75% -> plus camera facing the solver 71%. Still far from usable.
+  Next candidates: train longer / bigger (synthetic error 45% says it underfits); retrain the pixel model on
+  set2 (its failure may partly have been the camera side too); use the per-frame turn probabilities as a
+  prior inside the decoder, where colour readings check them; fine-tune on the user's filmed solves.
+
+### Sample 11 (IMG_6195, added 2026-12-08)
+4K HLG 60 fps; 103 moves typed (2-look OLL and PLL), replays to solved. Filmed differently again: camera to
+the solver's side and above, at a desk with colourful things nearby (pens, a box). App
+(`runs/2026-12-08_2037_sample11`): copy 82 s, marked read 49 s, 530 readings, typed fit 0.807, 44/91 turns
+seen; last layer `verified` (typed fit 0.798 vs best other 0.769). Window 4.755-34.775 s added to windows.json.
+Turn models on it: sticker-readings model (set2) 69.9% move error (faces only 57.3%; all samples 3-11: 71.2%,
+`2026-12-08_2041_feats-train2-with11`); pixel model (set1) 83.5% (`2026-12-08_2041_turns-train1-s11`).
+
+### Kaggle, second try (2026-12-09)
+- GPU probe (`jinmin129/cubecam-gpu-probe`, `enable_gpu` + `machine_shape` T4): still `cuda False` - the
+  account is not phone-verified yet. The user will verify first.
+- Ready for when it is: private dataset `jinmin129/cubecam-synthetic-set2` (set2 only, all synthetic: crops,
+  sticker readings `feats/`, labels, and the two training scripts in `code/`; 546 MB). Kernel
+  `Sample Video/synth/kaggle_set2` (`jinmin129/cubecam-train-set2`): sticker-readings model bigger (dim 256,
+  128 channels) and longer (20,000 steps), then the pixel model on set2 (8,000 steps); it stops at once
+  without a GPU. Real samples stay here: the weights come back and are tested with `train_feats.py test` /
+  `evalturns.py`.
+- After phone verification (2026-12-09): probe version 3 prints `cuda True Tesla T4`. Training kernel
+  `jinmin129/cubecam-train-set2` version 1 pushed; it sat in Kaggle's GPU queue for the first ~10 minutes.
+  When it ends: `kaggle kernels output` into `runs/<date>_kaggle-set2`, then test both models on samples 3-11.
+
+### Pretrained video network (2026-12-09)
+- Kaggle Models searched (cube, Rubik, video/action recognition, hand pose, gesture). Cube entries are
+  solvers, scramble guessers and face/flag photo classifiers: none reads turns from video. Video
+  networks there: MoViNet A0-A5 (Google, Kinetics-600, TF2/TFLite, Apache 2.0), I3D (Kinetics, TF1),
+  Video Swin (Keras/TF), VideoMAE (several uploads), MediaPipe hand detector / landmarks.
+- Chosen first: VideoMAE-small fine-tuned on Something-Something v2 (`itsraininnnn/videomae-small-
+  finetuned-ssv2`, a copy of the authors' Hugging Face weights). SSv2 is hand-object motion with a
+  direction, the nearest public task to cube turns; it is PyTorch like the rest. Licence: Kaggle lists
+  Apache 2.0, but the authors (MCG-NJU) release these weights as CC BY-NC 4.0 (non-commercial) - fine for
+  research; for a paid app the backbone would have to change (MoViNet, Apache 2.0, is the fallback).
+- `research/train_videomae.py`: 16-frame windows of the set2 crops at 224x224, a class per 2 frames
+  (tubelet), whole clips read in windows every 8 frames with averaged probabilities; backbone lr 1e-4,
+  new head 10x, 8,000 steps, batch 8; validation scored the same way as `train_turns.py` (move error).
+  Smoke-tested locally with a tiny random network. Kernel `jinmin129/cubecam-videomae-set2`
+  (`Sample Video/synth/kaggle_videomae`), pushed 2026-12-09 while the set2 run was still queued.
+- The set2 run (`jinmin129/cubecam-train-set2`) was deleted from Kaggle while still queued (never ran),
+  so VideoMAE goes first. Push it again from `Sample Video/synth/kaggle_set2` afterwards.
+- Queue (2026-12-10 02:00): VideoMAE still `QUEUED` after 2 h 10 min. A CPU-only probe starts at once;
+  a bare GPU probe also queues, so it is Kaggle's T4 capacity, not our data. The CLI reports the account
+  limit: "Maximum batch GPU session count of 2" (queued runs count). `NvidiaTeslaP100` is retired: T4 is
+  the only GPU type left for batch runs.
+- It ran (2026-12-10, ~83 min on a T4, 2.7 GB GPU memory, batch 8): synthetic validation move error 43%
+  at step 1,000 -> 17% at 4,000 -> 8.4% at 7,000-8,000 (best of any model on synthetic clips). Weights and
+  log: `runs/2026-12-10_kaggle-videomae`.
+- Real samples 3-11 (`evalturns.py`, now loads VideoMAE checkpoints; `runs/2026-12-10_0813_turns-videomae`):
+  move error 169% - it outputs about twice as many moves as were typed (sample 11: 298 for 103). 41% of
+  its output is whole-cube rotations (x2, y, z2...) that did not happen: on real video it reads the cube
+  moving in the crop as a rotation. Without rotations on both sides it is still 101%. So the pretrained
+  network learned the synthetic clips, not the turn: the synthetic-to-real gap is the problem, not the
+  network size. Compare: sticker-readings model 71%, pixel model 83.5-89%.
+
+### Real solves on Kaggle (2026-12-10)
+- The user agreed to upload real cube crops to a private Kaggle dataset (first real-derived data there).
+  `research/realpack.py`: the 128x128 cube-following crop (as `evalturns.crops`) + per-frame labels from
+  the app's alignment of the typed moves (+-0.07 s a move, 0.07-0.2 s either side unlabelled), plus the
+  typed moves. Samples 9-11 had no cached full readings: read now over the marked solve (cached in
+  `Sample Video/synth/real_crops/scan_<n>.pkl`). All nine in `Sample Video/synth/real_crops` (+ sheets).
+- Checked by eye before upload: some crops also show things in the background. So only the training samples 3, 4, 5, 6, 8, 9, 10 went up
+  (`jinmin129/cubecam-real-crops`, private, 16 MB, + `code/train_videomae.py`); 7 and 11 stay here and are
+  the test, run here with `evalturns.py`.
+- `train_videomae.py` new options: `--init` (start from a videomae_turns.pt), `--real` (+ `--real_share`,
+  `--holdout`); with real data it keeps the last weights, not the best on held-out solves.
+  Kernel `jinmin129/cubecam-videomae-real` (`Sample Video/synth/kaggle_videomae_real`): from the set2
+  weights, 3,000 steps, lr 5e-5, half the windows real. Started at once (no queue this time).
+- This PC has a GPU: NVIDIA GeForce RTX 2050, 4 GB, that torch uses (2 fine-tuning steps in 5 s). The
+  VideoMAE run needed 2.7 GB on Kaggle, so it also fits here - real data then need not leave the PC.
+- New samples (2026-12-10): 12 = IMG_6213 (30 fps, window 3.86-20.06 s, 80 typed moves) and 13 = IMG_6210
+  (224 s video, solve 3.95-16.72 s, 63 moves); typed moves solve both scrambles; through `newsample.py` +
+  `addsample.py` (runs `2026-12-10_1000_sample12`, `..._1002_sample13`), crops in `real_crops`. Local only.
+- Result (`runs/2026-12-10_kaggle-videomae-real`, 30 min on Kaggle; synthetic validation still 8.9%).
+  Tested here on solves it never saw (`runs/2026-12-10_1016_turns-videomae-real`; before =
+  `..._1020_turns-videomae-synth`):
+
+  | sample | before (synthetic only) | after real fine-tuning |
+  |---|---|---|
+  | 7  | 143.9% | 70.7% |
+  | 11 | 234.0% | 176.7% |
+  | 12 | 85.0%  | 71.3% |
+  | 13 | 154.0% | 71.4% |
+  | all four | 159.8% | 104.3% (71.1% without 11) |
+
+  The made-up rotations are gone (7/11/12/13: 7, 22, 7, 7 rotations output vs 9, 12, 10, 11 typed).
+  Sample 11 still outputs 2.4x too many R/U turns (252 for 103): a slower solve with long pauses, where
+  hand movement reads as turns. On 7, 12, 13 it now equals the sticker-readings model (71%) from 7
+  training solves; more real solves are the lever.
+- The user then asked for everything on Kaggle (2026-12-10, after being told what the
+  crops show): `jinmin129/cubecam-real-crops` version 2 holds all eleven real solves 3-13. Kernel
+  `cubecam-videomae-real` version 2 runs twice from the set2 weights: `heldout/` without 7 and 13 (scored
+  on them on Kaggle), then `final/` on all eleven (the model to use). Version 1's outputs were downloaded
+  before (`runs/2026-12-10_kaggle-videomae-real`).
+- Result (`runs/2026-12-10_kaggle-videomae-all`, ~70 min for both). Held-out run (9 real training solves:
+  3,4,5,6,8,9,10,11,12), scored on Kaggle, move error on 7 / 13 / both:
+  step 500 96/81/90%, 1000 94/65/81%, 1500 85/67/77%, 2000 92/59/77%, 2500 77/52/66%, 3000 82/62/73%.
+  With 7 training solves it was 71/71/71%. So four more solves did not clearly help: 13 better, 7 worse,
+  and the score moves 5-10 points between checkpoints. Sample 7 still outputs too many turns (127 for 82).
+  Synthetic validation stays ~8.5-9%. `final/` (all eleven solves) has no fair test left - it is the one
+  to use. Reading turns frame by frame alone looks stuck near 70%: the next lever is to give the app's
+  decoder (cube state must stay consistent) these turn probabilities, not more of the same training.
+
+### Decoder + VideoMAE turn guesses (`maeprobs.py`, `decoder_mae.py`, 2026-12-10)
+- `maeprobs.py` saves VideoMAE's per-frame probabilities for samples 3-13 from three weights
+  (`runs/2026-12-10_maeprobs/{seven,heldout,final}`). Each sample is scored only with a model that never
+  saw it: `heldout` (trained without 7, 13) for 7 and 13, `seven` (trained on 3,4,5,6,8,9,10) for 11, 12.
+- `decoder_mae.py` (subclass of `decoder.Decoder`): VideoMAE's turns (runs of one class >= 2 frames, at the
+  run's middle) -> face turns (M -> R L', Rw -> L, rotations none) -> the stretch between two readings
+  that holds them (from one reading's start to the next one's; each guess in exactly one stretch). A
+  hypothesis turn on the same face and direction as a guess costs BONUS less, same face only BONUS/2 less;
+  a stretch may hold as many turns as VideoMAE saw there (up to MAX_STEP). Beam 300, otherwise as decoder.py.
+- Solver's frame -> camera's held frame, from sample 3 (`calibrate`): `y2`, not mirrored (edit distance 28;
+  mirrored 35, none 40) - the camera faces the solver, as found for the sticker-readings model.
+- Note: the plain decoder on sample 3 now gives 73% agreement (was 100% on 2026-12-04's readings).
+
+| sample (error = edit distance / typed face turns) | plain decoder | + guesses, bonus 0.6 | + guesses, bonus 1.0 |
+|---|---|---|---|
+| 7 (heldout model) | 66.7% (wrong from turn 7) | 66.7% (7) | 66.7% (7) |
+| 13 (heldout model) | 60.0% (16) | 36.0% (32) | **14.0% (42 of 50 right)** |
+| 12 (seven model) | 75.8% (13) | 69.7% (13) | 62.1% (12) |
+| 11 (seven model) | 72.6% (8) | 71.2% (8) | 82.2% (2) |
+| all four | 69.3% | 62.9% | **59.8%** |
+
+  Runs: `2026-12-10_1336_decoder-mae-plain`, `..._1340_...-heldout-b0.6`, `..._1346_...-seven-b0.6`,
+  `..._1353_...-heldout-b1.0`, `..._1400_...-seven-b1.0`.
+- Best combination so far. Still none joins its halves or replays to solved. Sample 13 is ~7 turns from
+  the full answer. Sample 7 goes wrong at turn 7 whatever the bonus: early readings mislead the search.
+  Sample 11 gets worse with the stronger bonus: VideoMAE guesses 243 turns there for 73 typed (the slow
+  solve with long pauses), so a strong prior pulls in false turns.
+- The bonus was chosen after seeing these four solves (two values tried): a new filmed solve is the fair test.
+- Next candidates: scale the bonus by VideoMAE's confidence (its probability, not just the top class) so
+  sample 11's weak guesses count less; use the guesses in the backward half's last layer, where the
+  halves fail to meet; propose whole OLL/PLL algorithms where VideoMAE's guesses match one.
+
+## Hand tracking (PROMPT-hand-tracking.md)
+
+### Stage A1: MediaPipe on the eleven solves (2026-12-10, local, 0 GPU hours) - below the 60% bar
+Code: `handtimes.py` (turn times), `handtrack.py` (MediaPipe), `handstats.py` (numbers), `handlag.py`
+(timing check), `handoverlay.py` (pictures). MediaPipe 1.3.0 in its own environment `backend/.venv-hands`
+(it would replace the app's OpenCV). Results: `Sample Video/scans/hands/2026-12-10/`: `full/` (keypoints),
+`stats_full.*`, `overlays_full/`. Every frame of the marked solves (+-0.3 s), not of the whole videos.
+
+Frames with **both** hands found (MediaPipe VIDEO mode, confidence 0.5, whole picture). Settled / mid-turn
+by the cube crop's motion (above the solve's 35th percentile = mid-turn, decoder.CUBE_MOVE_PCT):
+
+| sample | L hand* | R hand* | both, settled | both, mid-turn | longest without both |
+|---|---|---|---|---|---|
+| 3 | 26% | 79% | 30% | 22% | 7.2 s (431 frames) |
+| 4 | 82% | 93% | 76% | **85%** | 2.0 s (120) |
+| 5 | 95% | 100% | 94% | **96%** | 0.7 s (43) |
+| 6 | 81% | 96% | 77% | **78%** | 1.8 s (105) |
+| 7 | 23% | 96% | 19% | 23% | 7.7 s (462) |
+| 8 | 44% | 69% | 23% | 39% | 5.0 s (299) |
+| 9 | 40% | 44% | 1% | 1% | 13.6 s (815) |
+| 10 | 96% | 92% | 90% | **87%** | 1.0 s (57) |
+| 11 | 8% | 98% | 7% | 7% | 11.8 s (709) |
+| 12 | 36% | 98% | 33% | 37% | 2.2 s (67) |
+| 13 | 78% | 99% | 70% | **80%** | 0.8 s (45) |
+| all | 55% | 88% | 47% | **50%** | |
+
+*MediaPipe's own left/right label, which swaps within a solve (seen on 9 and 13): don't rely on it.
+Mid-turn by turn time instead (within 0.12 s of a typed turn): both 48%, settled 51%. At least one hand: 94%.
+- **Not blur**: hands are found as often mid-turn as settled (50% vs 47%). So 120 fps should not be expected to
+  fix this. Failing samples: 9 has a hand out of the picture, 11 has one behind the cube; on 3, 7, 8, 12 a
+  hand in plain view is missed. No single cause found (what is behind the hands doesn't explain it: 5 and 6 pass, 7 and 8 fail).
+- Found hands mostly sit right on the overlays; worse where the wrist is out of the picture (6, 7). Some "both"
+  are one hand found twice (sample 3 at 18.9 s), so 50% is if anything too high.
+- Variants, both hands mid-turn: 1.5 heights of grey border 17%, every frame on its own at confidence 0.3 21%.
+  All worse overall (border helped 12: 60% and 13: 89%). Choosing the best variant per sample after seeing the
+  scores would be tuning. `crop_*` runs are not valid: the hands already fill the picture, the crop cut them.
+
+Flicks (peaks of fingertip speed, top 30%) within 150 ms of a turn: 79.8% of 817 turns; the same flicks shifted
+at random: 75.2%. 314 of 919 flicks have no turn. At 3-5 turns a second +-150 ms catches most turns by luck,
+so the lead over luck (5 points) is what counts. Higher bar (top 15%): 60.2% vs 53.8%. Turns the app actually
+saw (441): 75.7% vs 74.4%. The cube crop's motion, which the app already has: 86.5% vs 78.0%.
+**The turn times are Cube Cam's own alignment, not ground truth**, partly placed by the picture's motion, which
+favours the cube's motion in that comparison; only 494 of 918 moves were seen, the rest are filled in between.
+No time offset: hand speed peaks exactly at lag 0 (mean rank 0.62, cube motion 0.67; 0.5 = no link).
+
+Decision rule: below 60%, so not A2 on these videos. "Hands for timing only" is the prompt's fallback, but no
+evidence that they add to the cube's motion.
+
+### Stage B1: CubeCheck v0.3.0 as a benchmark (2026-12-10, local, 0 GPU hours)
+Code: `cubecheckrun.py` (own wrapper, `.venv-hands`; none of CubeCheck's code read or copied, models in the git-ignored
+`external/cubecheck/`), `b1app.py` (the app's reader on the same frames), `b1score.py`, `b1match.py`
+(confidence bars), `b1diag.py`, `b1cond.py` + `b1condstats.py` (conditions), `b1overlay.py`, `b1patches.py`.
+Results: `Sample Video/scans/cubecheck/2026-12-10/` (`spot50/` 50 PNGs, `failures/` 10 PNGs, `patches/`).
+
+13,707 frames, eleven solves, error against the typed moves on **the app's own alignment** (favours the app):
+
+| | app | CubeCheck, every sticker | CubeCheck, sure stickers only (>= 0.9) |
+|---|---|---|---|
+| frames read | 50% | 88% | 80% |
+| frames with >= 10 detections that give a reading | 67% | 95% | - |
+| stickers per reading / per frame | 7.4 / 3.7 | 13.6 / 11.9 | 9.9 / 8.0 |
+| error, settled | 8.7% | 16.7% | **6.8%** |
+| error, mid-turn | 11.4% | 21.0% | **9.7%** |
+
+Luck (state half a solve away) gives 45-53%. On CubeCheck's own alignment its error is 1 point lower.
+Best colour margin for the app too: 4.8% / 7.6% at 2.8 stickers per frame; CubeCheck at 0.95: 3.8% / 5.5% at 5.3.
+The 0.9 bar was picked after seeing these solves; choosing each solve's bar from the other ten (their error <=
+10%) gives 7.9% / 11.0% at 8.7 / 8.3 stickers per frame, still ahead. So confidence does the work, not the tuning.
+
+Per solve (error settled / mid-turn, app vs CubeCheck >= 0.9): CubeCheck clearly better on 5, 9, 10, 11, 12, 13
+(10: 13.4/16.0 -> 2.6/5.2); level on 7 and 8; **worse on 3, 4, 6** (3: 5.3/8.5 -> 12.2/13.8; 4: 5.8/9.0 -> 15.0/17.7;
+6: 5.9/7.8 -> 8.3/11.4).
+
+Where it fails:
+- **Angle is the main cause**: solves 3-8 hold the cube flat-on to the camera. CubeCheck always fits three visible
+  faces, so it squeezes a corner shape onto one face and the grid lands wrong. Corners that don't make a
+  cube (miss of a plain three-edge box, quarter with the worst miss) 36% wrong, best quarter 8%. With the 0.9 bar
+  27% vs 3%. Error 9-13 overall 10-15%, 3-8 19-30%.
+- Hands: 5% (few covered) to 18% (most covered) at the 0.9 bar. Side faces are invented over fingers.
+- Blur / half-turned layer: blurriest quarter 19%, sharpest 4% at 0.9. Partly the angle again (a misplaced grid
+  lies on skin, which is smooth), so don't read it as blur alone. Half-turned layers get a straight grid.
+- Light / colour: on 3-8 white is right 63% of the time, orange read as red 14%. Frame brightness itself: no clear
+  effect once the two groups of solves are separated.
+- "Covered", 50 frames by eye (1,035 stickers, one person's count): ~313 of 357 marks right (88%); ~33 hand-covered
+  stickers given a colour instead (90% of covered ones caught).
+Caveats: the wrapper's own choices (edge-on faces dropped, following from frame to frame) may cost or save CubeCheck
+some errors; turn times are the app's alignment, not ground truth.
+
+Decision rule: as it comes it does not meet the app's error; with its confidence it beats the app overall, settled and
+mid-turn, but not on 3, 4, 6. AGPL: not in the app. B2 targets: flat-on cube (say how many faces are visible, don't
+force three), fingers over side faces, half-turned layers and blur, orange vs red, white in warm/dim light; and
+keep a trustworthy confidence.
+
+### CubeCheck's readings in the whole-solve decoder (2026-12-10/11, local, 0 GPU hours)
+After B1 the user chose **"Use CubeCheck"** over building our own reader (B2). Nothing in the app changed yet.
+Code: `cubecheckdecode.py` (variants in its docstring, fixed before any result). Results:
+`Sample Video/scans/runs/2026-12-10_cubecheck-decoder/`. Scramble, marked start/end and readings only; no typed moves
+used, except that the marked start/end come from the typed moves' alignment (same for every variant). Beam 300.
+Error = edit distance / typed face turns; t = first wrong turn; **bold** = every turn right.
+
+| sample | scan (old readings) | app, best of each 0.1 s | CubeCheck >= 0.9, best of each 0.1 s | mix |
+|---|---|---|---|---|
+| 3 | 27% | **0%** | 83% (t1) | **0%** |
+| 4 | 87% | 83% | 75% | 72% |
+| 5 | 88% | 82% | 53% (t6) | 74% |
+| 6 | 81% | 63% | 66% | 35% (t29) |
+| 7 | 67% | 68% | 76% | 72% |
+| 8 | 69% | 32% (joined, but wrong) | 42% | 23% |
+| 9 | 70% | 61% | **0%** | 71% |
+| 10 | 81% | 89% | 42% (t42) | 61% |
+| 11 | 73% | 75% | 25% (t54) | 53% |
+| 12 | 76% | 41% | **0%** | 41% |
+| 13 | 60% | **0%** | **0%** | **0%** |
+| all (724 turns) | 71.4% | 56.4% | **43.5%** | 47.1% |
+
+- First full reconstructions since sample 3 in step 5: 3, 9, 12, 13 (four of eleven) between the two readers.
+- **Part of the gain isn't CubeCheck**: keeping only the fullest reading of each 0.1 s (with b1app.py's readings) takes the
+  app's reader from 71.4% to 56.4%. CubeCheck on top: 43.5%. On 3 and 6 the app's reader is better, as B1 said (flat-on).
+- `ccbox` (only corner shapes that make a cube) 84.8%: it drops about 80% of the readings. Useless as a filter; too strict
+  for real perspective.
+- VideoMAE's guesses don't help now: 7/11/12/13 CubeCheck 28.4% plain, 36.4% with guesses (bonus 1.0; 11: 25% -> 60%).
+  Old best on those four (scan + guesses): 59.8%. App, 0.1 s: 50.4% plain, 52.3% with guesses.
+- Run both readers, keep the one whose decode joins to solved, else the one that fits the scrambled cube better in the
+  inspection: 280/724 = **38.7%**. Thought of after seeing the results, so it needs a new solve to confirm.
+- "Joins to solved" is not proof: 8 (app) joined with 32% wrong. One of six joined decodes was wrong.
+- Cost: CubeCheck about 240 ms a frame on this CPU when little else runs (about 5 min for a 20 s solve at 60 fps), the decoder 4-11 min with
+  three running at once.
+
+### CubeCheck in the app (2026-12-11, with the user's OK)
+The user said "Yes, add it" (CubeCheck and the new move reader). In the app now, for a video **without typed moves**:
+- `cubecam/tracking/cubecheck.py`: our own wrapper, all frames of the marked solve, stickers it is >= 0.9 sure of; on the
+  graphics card through onnxruntime-directml (18-65 s to read a solve). Models in the git-ignored
+  `data/models/cubecheck/`; without them the app's own reader works alone.
+- `cubecam/vision/decode.py`: decoder.py (no VideoMAE) on the graphics card: 10-30 s instead of 4-11 min. Readings of 0.1 s
+  stretches; tried with three starts of the stretches (TRIES) until the two searches meet. **Why**: which frame of a stretch is
+  kept can change everything (sample 9: 44, 36 or 0 turns wrong; 10: 5, 45, 5).
+- Writes the moves as the person held the cube: cheapest way of holding it turn by turn (hold seen by the camera, few
+  rotations, usual turns), with M and wide turns; camera opposite or behind the person, whichever costs less. That picked
+  the closer one to the typed notation on 9, 10, 12 and 13 (9 and 10: not y2, unlike what sample 3 gave).
+- `jobs.guessed_result`: CubeCheck first; only if it doesn't reach solved, the app's own reader on **every** frame (still
+  frames only was worse on most), then: joined, else better fit of the scrambled cube. The old tracker only for front-face
+  readings and mirrored videos (it ran for minutes on hand-held ones and never solved them).
+
+`appguess.py` = exactly that, on all eleven (`runs/2026-12-11_app-guess/`): **294/724 = 40.6% wrong**; 9, 12, 13 all right,
+10 five turns wrong though it ends solved; 28-87 s when CubeCheck reaches solved, 3-4.5 min when not.
+3: 32/59, 4: 54/69, 5: 50/57, 6: 47/79, 7: 42/75, 8: 26/65, 11: 38/73. TRIES, reading every frame and the reader order
+were decided after seeing these solves: a new solve is the fair test. Solve 3, all right in the research run with the
+app's reader, isn't here (cause not pinned down: the cube's motion is measured differently, and it is as fragile as 9).
