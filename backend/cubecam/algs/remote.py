@@ -18,15 +18,21 @@ CACHE = Path(__file__).resolve().parents[2] / "data" / "algs_cache.json"
 TIMEOUT = 5.0
 
 
-def _settings() -> tuple[str, str] | None:
-    vals = {}
+def setting(name: str) -> str | None:
+    """A setting from the environment, else from ``backend/.env``; None when empty."""
+    if os.environ.get(name):
+        return os.environ[name]
     if ENV_FILE.exists():
         for line in ENV_FILE.read_text(encoding="utf-8").splitlines():
             if "=" in line and not line.lstrip().startswith("#"):
                 k, v = line.split("=", 1)
-                vals[k.strip()] = v.strip().strip('"').strip("'")
-    url = os.environ.get("CUBECAM_SUPABASE_URL") or vals.get("CUBECAM_SUPABASE_URL")
-    key = os.environ.get("CUBECAM_SUPABASE_KEY") or vals.get("CUBECAM_SUPABASE_KEY")
+                if k.strip() == name:
+                    return v.strip().strip('"').strip("'") or None
+    return None
+
+
+def _settings() -> tuple[str, str] | None:
+    url, key = setting("CUBECAM_SUPABASE_URL"), setting("CUBECAM_SUPABASE_KEY")
     return (url.rstrip("/"), key) if url and key else None
 
 

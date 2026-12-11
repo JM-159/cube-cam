@@ -198,7 +198,7 @@ def analyze_example():
 
 
 # ---------------------------------------------------------------------------------------
-# solve history (kept on this computer)
+# solve history (in Supabase when the secret key is set, with a copy on this computer)
 
 
 class HistoryIn(AnalyzeIn):
@@ -210,7 +210,7 @@ def history_list():
     from .. import history
 
     solves = history.list_all()
-    return {"solves": solves, "trends": history.trends(solves)}
+    return {"solves": solves, "trends": history.trends(solves), "stored": history.where()}
 
 
 @app.post("/api/history")
@@ -242,7 +242,11 @@ def history_get(solve_id: int):
 def history_delete(solve_id: int):
     from .. import history
 
-    if not history.delete(solve_id):
+    try:
+        gone = history.delete(solve_id)
+    except history.StoreError as exc:
+        raise HTTPException(503, detail={"errors": [str(exc)]})
+    if not gone:
         raise HTTPException(404, detail={"errors": ["That saved solve doesn't exist any more."]})
     return {"deleted": solve_id}
 

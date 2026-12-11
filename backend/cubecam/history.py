@@ -1,4 +1,12 @@
-"""Saved solves, kept on this computer in a small SQLite file (data/history.db).
+"""Saved solves: in the Cube Cam Supabase project (table ``public.solves``), with a copy on this
+computer in a small SQLite file (data/history.db).
+
+Supabase is used when ``CUBECAM_SUPABASE_URL`` and ``CUBECAM_SUPABASE_SECRET`` (the project's
+secret key: the table is closed to the public keys) are set in the environment or in
+``backend/.env``.  Every save goes to Supabase first; the local file keeps a copy, so the history
+still shows offline.  A solve saved while Supabase can't be reached is kept here and sent the
+next time the history is listed.  Without the secret key everything stays in the local file, as
+before.
 
 Each entry keeps what was typed (scramble, moves with times, solve time) and a snapshot of
 the analysis numbers for the history list and chart.  Opening a saved solve runs the
@@ -10,9 +18,12 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import urllib.parse
+import urllib.request
 from datetime import datetime, timezone
 
 DB = os.environ.get("CUBECAM_HISTORY") or os.path.join(os.path.dirname(__file__), "..", "data", "history.db")
+TIMEOUT = 5.0
 
 _SCHEMA = """
 create table if not exists solves (
@@ -29,11 +40,18 @@ create table if not exists solves (
     pause_time real,
     pauses integer,
     score real,
-    splits text not null
+    splits text not null,
+    synced integer not null default 0
 )
 """
 
 SOURCES = ("typed", "video")
+COLS = ("created_at", "source", "scramble", "solution", "total_time", "time", "moves", "tps", "rotations",
+        "pause_time", "pauses", "score", "splits")
+
+
+class StoreError(RuntimeError):
+    """Supabase couldn't be reached for a change that must happen there (deleting a saved solve)."""
 
 
 def _db() -> sqlite3.Connection:
@@ -41,7 +59,78 @@ def _db() -> sqlite3.Connection:
     con = sqlite3.connect(DB)
     con.row_factory = sqlite3.Row
     con.execute(_SCHEMA)
+    if "synced" not in [r[1] for r in con.execute("pragma table_info(solves)")]:
+        # files from before Supabase: their solves count as not sent yet (sending skips any
+        # already there, so nothing is doubled)
+        con.execute("alter table solves add column synced integer not null default 0")
     return con
+
+
+# ---------------------------------------------------------------------------------------
+# Supabase
+
+
+def _remote() -> tuple[str, str] | None:
+    if os.environ.get("CUBECAM_HISTORY_REMOTE") == "off":  # tests: never the network
+        return None
+    from .algs.remote import setting
+
+    url, key = setting("CUBECAM_SUPABASE_URL"), setting("CUBECAM_SUPABASE_SECRET")
+    return (url.rstrip("/"), key) if url and key else None
+
+
+def _call(cfg: tuple[str, str], method: str, path: str, body=None, prefer: str | None = None):
+    url, key = cfg
+    headers = {"apikey": key, "Accept": "application/json", "Content-Type": "application/json"}
+    if key.startswith("eyJ"):  # an older JWT-style key also goes in Authorization
+        headers["Authorization"] = f"Bearer {key}"
+    if prefer:
+        headers["Prefer"] = prefer
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    req = urllib.request.Request(f"{url}/rest/v1/{path}", data=data, method=method, headers=headers)
+    with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+        text = r.read().decode("utf-8")
+    return json.loads(text) if text.strip() else None
+
+
+def _to_remote(row: dict) -> dict:
+    out = {k: row[k] for k in COLS}
+    out["splits"] = json.loads(row["splits"]) if isinstance(row["splits"], str) else row["splits"]
+    return out
+
+
+def _store_local(con: sqlite3.Connection, row: dict, synced: bool, solve_id: int | None = None) -> int:
+    vals = [row[k] if k != "splits" or isinstance(row[k], str) else json.dumps(row[k]) for k in COLS]
+    if solve_id is None:
+        cur = con.execute(f"insert into solves ({', '.join(COLS)}, synced) values ({', '.join('?' * (len(COLS) + 1))})",
+                          (*vals, int(synced)))
+        return cur.lastrowid
+    con.execute(f"insert or replace into solves (id, {', '.join(COLS)}, synced) values ({', '.join('?' * (len(COLS) + 2))})",
+                (solve_id, *vals, int(synced)))
+    return solve_id
+
+
+def _sync(con: sqlite3.Connection, cfg: tuple[str, str]) -> None:
+    """Send solves saved while offline (unless already there), then refresh the local copy."""
+    for r in con.execute("select * from solves where synced = 0").fetchall():
+        q = urllib.parse.urlencode({"select": "id", "created_at": f"eq.{r['created_at']}", "scramble": f"eq.{r['scramble']}",
+                                    "solution": f"eq.{r['solution']}"})
+        if not _call(cfg, "GET", f"solves?{q}"):
+            _call(cfg, "POST", "solves", _to_remote(dict(r)), prefer="return=minimal")
+        con.execute("delete from solves where id = ?", (r["id"],))
+    rows = _call(cfg, "GET", "solves?select=*&order=id")
+    con.execute("delete from solves where synced = 1")
+    for r in rows:
+        _store_local(con, r, True, r["id"])
+
+
+def where() -> str:
+    """Where the history lives: "supabase" (with a copy here) or "local" (this computer only)."""
+    return "supabase" if _remote() else "local"
+
+
+# ---------------------------------------------------------------------------------------
+# saving and reading
 
 
 def save(scramble: str, solution: str, total_time: float | None, source: str, analysis: dict) -> dict:
@@ -52,33 +141,38 @@ def save(scramble: str, solution: str, total_time: float | None, source: str, an
         for p in analysis["phases"]
         if p["key"] != "inspection"
     ]
-    row = (
-        datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        source if source in SOURCES else "typed",
-        scramble.strip(),
-        solution.strip(),
-        total_time,
-        s.get("time"),
-        s.get("moves"),
-        s.get("tps"),
-        s.get("rotations"),
-        round(sum(p["gap"] for p in pauses), 2) if s.get("timed") else None,
-        len(pauses) if s.get("timed") else None,
-        s.get("score"),
-        json.dumps(splits),
-    )
+    row = {
+        "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "source": source if source in SOURCES else "typed",
+        "scramble": scramble.strip(),
+        "solution": solution.strip(),
+        "total_time": total_time,
+        "time": s.get("time"),
+        "moves": s.get("moves"),
+        "tps": s.get("tps"),
+        "rotations": s.get("rotations"),
+        "pause_time": round(sum(p["gap"] for p in pauses), 2) if s.get("timed") else None,
+        "pauses": len(pauses) if s.get("timed") else None,
+        "score": s.get("score"),
+        "splits": json.dumps(splits),
+    }
+    cfg = _remote()
     with _db() as con:
-        cur = con.execute(
-            "insert into solves (created_at, source, scramble, solution, total_time, time, moves, tps, rotations,"
-            " pause_time, pauses, score, splits) values (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            row,
-        )
-        new_id = cur.lastrowid
+        new_id = None
+        if cfg:
+            try:
+                got = _call(cfg, "POST", "solves", _to_remote(row), prefer="return=representation")
+                new_id = _store_local(con, got[0], True, got[0]["id"])
+            except Exception:  # offline or paused: keep it here, send it later
+                new_id = None
+        if new_id is None:
+            new_id = _store_local(con, row, False)
     return get(new_id)
 
 
 def _out(r: sqlite3.Row, full: bool) -> dict:
     d = dict(r)
+    d.pop("synced", None)
     d["splits"] = json.loads(d["splits"])
     if not full:
         d.pop("solution")
@@ -86,8 +180,14 @@ def _out(r: sqlite3.Row, full: bool) -> dict:
 
 
 def list_all() -> list[dict]:
+    cfg = _remote()
     with _db() as con:
-        return [_out(r, False) for r in con.execute("select * from solves order by id desc")]
+        if cfg:
+            try:
+                _sync(con, cfg)
+            except Exception:  # offline: show the local copy
+                pass
+        return [_out(r, False) for r in con.execute("select * from solves order by created_at desc, id desc")]
 
 
 def get(solve_id: int) -> dict | None:
@@ -97,8 +197,17 @@ def get(solve_id: int) -> dict | None:
 
 
 def delete(solve_id: int) -> bool:
+    """Deletes a saved solve.  Raises StoreError when it is in Supabase and Supabase can't be reached."""
+    cfg = _remote()
     with _db() as con:
-        return con.execute("delete from solves where id = ?", (solve_id,)).rowcount > 0
+        r = con.execute("select synced from solves where id = ?", (solve_id,)).fetchone()
+        gone = False
+        if cfg and (r is None or r["synced"]):
+            try:
+                gone = bool(_call(cfg, "DELETE", f"solves?id=eq.{int(solve_id)}", prefer="return=representation"))
+            except Exception as exc:
+                raise StoreError("Supabase can't be reached, so the solve wasn't deleted. Try again when you're online.") from exc
+        return con.execute("delete from solves where id = ?", (solve_id,)).rowcount > 0 or gone
 
 
 # ---------------------------------------------------------------------------------------
