@@ -9,6 +9,7 @@ goes when the job is dropped (after KEEP_JOBS newer ones) and at the next server
 
 from __future__ import annotations
 
+import logging
 import os
 import threading
 import time
@@ -17,11 +18,15 @@ from dataclasses import dataclass, field
 
 from ..cube.model import SOLVED_COLORS, Cube
 from ..cube.notation import parse
-from .tracker import colour_costs, colour_costs_picked, track
+from ..cube.rotations import orientations
+from .align import AlignError
+from .tracker import colour_costs, colour_costs_picked, mirrored, track
 from .video import VideoError, scan_video
 
+log = logging.getLogger(__name__)
 UPLOADS = os.path.join(os.path.dirname(__file__), "..", "..", "data", "uploads")
 KEEP_JOBS = 20
+SCRAMBLE_FITS = 0.6  # share of the stickers seen before the solve that should match the scramble (chance: about 0.5)
 
 
 @dataclass
@@ -207,74 +212,137 @@ def start(path: str, scramble: str, solution: str | None = None, t_start: float 
 
 def _run(job: Job, path: str) -> None:
     try:
-        job.status = "reading"
-
-        def prog(p: float) -> None:
-            job.progress = round(0.9 * p, 3)
-
-        from ..tracking import detect
-
-        # the sticker model reads hand-held videos; without it, the front-face reader
-        scan = scan_video(path, prog, method="model" if os.path.exists(detect.MODEL_PATH) else "classic",
-                          start=job.start, end=job.end)
-    except VideoError as exc:
+        if job.solution:
+            _read(job, path, 0.0, 0.9)
+            job.status, job.progress = "tracking", 0.95
+            job.result = timed_result(job)
+        else:
+            job.result = guessed_result(job, path)
+        job.progress = 1.0
+        job.status = "done"
+    except (VideoError, AlignError) as exc:  # already worded for the person
         job.status, job.error = "error", str(exc)
-        return
     except Exception as exc:  # pragma: no cover - unexpected decoder trouble
-        job.status, job.error = "error", f"The video couldn't be read ({type(exc).__name__})."
-        return
+        log.exception("video job failed")
+        what = "The video couldn't be read" if job.status == "reading" else "Working out the moves failed"
+        job.status, job.error = "error", f"{what} ({type(exc).__name__})."
     finally:
         if not job.upload_id:  # a prepared upload's copy stays for the editor
             try:
                 os.remove(path)
             except OSError:
                 pass
-    job.scan = scan
-    if job.solution:
+
+
+def _at(job: Job, lo: float, hi: float):
+    """Progress of one part of the job, as a share of the whole (it never goes back)."""
+
+    def set_(p: float) -> None:
+        job.progress = max(job.progress, round(lo + (hi - lo) * min(1.0, p), 3))
+
+    return set_
+
+
+def _read(job: Job, path: str, lo: float, hi: float, every: bool = False) -> None:
+    """The app's own reader."""
+    from ..tracking import detect
+
+    job.status = "reading"
+    # the sticker model reads hand-held videos; without it, the front-face reader
+    job.scan = scan_video(path, _at(job, lo, hi), method="model" if os.path.exists(detect.MODEL_PATH) else "classic",
+                          start=job.start, end=job.end, every=every)
+
+
+def guessed_result(job: Job, path: str) -> dict:
+    """Guess the moves from the video and the scramble.
+
+    CubeCheck reads the video first (quick).  If the moves found take the scramble to solved, that
+    is the answer.  If not, Cube Cam's own reader has a go, and the better of the two is kept: one
+    that reaches solved, else the one that reads the scrambled cube right more often.  Each reader
+    is better on some videos (backend/research/NOTES.md)."""
+    from ..tracking import cubecheck
+    from .decode import decode
+
+    scrambled = Cube(SOLVED_COLORS).move(parse(job.scramble))
+    # a scramble with rotations or wide turns leaves the cube held another way: the search starts upright
+    upright = next(r for r in orientations().values() if scrambled.move(r.split()).s[4::9] == SOLVED_COLORS[4::9])
+    start = scrambled.move(upright.split()).s
+    solve = (job.start, job.end) if job.start is not None and job.end is not None else None
+    tried = []  # (readings, moves found) per reader
+    cube_motion = None
+    if cubecheck.available():
+        job.status = "reading"
         try:
+            scan, cube_motion = cubecheck.scan(path, _at(job, 0.0, 0.3), job.start, job.end)
             job.status = "tracking"
-            job.progress = 0.95
-            job.result = timed_result(job)
-            job.progress = 1.0
-            job.status = "done"
-        except Exception as exc:
-            job.status, job.error = "error", str(exc)
-        return
-    try:
+            tried.append((scan, decode(start, scan.observations, cube_motion, scan.fps, solve, _at(job, 0.3, 0.5))))
+        except VideoError:
+            raise
+        except Exception:  # the graphics card is busy, say: Cube Cam's own reader still works
+            log.exception("CubeCheck couldn't read the video")
+    if not any(d.joined and (d.fit is None or d.fit >= SCRAMBLE_FITS) for _, d in tried):
+        _read(job, path, 0.5, 0.75, every=True)
+        own = job.scan
         job.status = "tracking"
-        job.progress = 0.9
-        start_state = Cube(SOLVED_COLORS).move(parse(job.scramble)).s
-        tr = track(start_state, scan.observations)
-        views = colour_costs(scan.observations, tr.mirror)
-        turns = [m for m in tr.moves if m.move[0] not in "xyz"]
-        solve_start = solve_end = None
-        if turns:
-            before = [v.t1 for v in views if v.t1 < turns[0].t]
-            solve_start = round(before[-1] if before else max(0.0, turns[0].t - 0.3), 2)
-            after = [v.t0 for v in views if v.t0 > turns[-1].t]
-            solve_end = round(after[0] if after else turns[-1].t + 0.3, 2)
-        step = max(1, int(round(scan.fps / 10)))
-        job.result = {
-            "mode": "guessed",
-            "scramble": job.scramble,
-            "fps": round(scan.fps, 2),
-            "duration": round(scan.duration, 2),
-            "width": scan.width,
-            "height": scan.height,
-            "moves": [{"move": m.move, "t": m.t, "confidence": m.confidence} for m in tr.moves],
-            "solved": tr.solved,
-            "mirror": tr.mirror,
-            "start": getattr(job, "start", None) if getattr(job, "start", None) is not None else solve_start,
-            "end": getattr(job, "end", None) if getattr(job, "end", None) is not None else solve_end,
-            "views": [{"t0": v.t0, "t1": v.t1, "labels": v.labels} for v in views],
-            "motion": [max(scan.motion[i : i + step]) for i in range(0, len(scan.motion), step)],
-            "motion_step": round(step / scan.fps, 4),
-            "warnings": scan.warnings,
-        }
-        job.progress = 1.0
-        job.status = "done"
-    except Exception as exc:  # pragma: no cover
-        job.status, job.error = "error", f"Tracking the moves failed ({type(exc).__name__}: {exc})."
+        if any(o.faces for o in own.observations):
+            motion = cube_motion or own.motion
+            tried.append((own, decode(start, own.observations, motion, own.fps, solve, _at(job, 0.75, 0.97))))
+        # the older, much slower search: front-face readings, and videos a selfie camera saved mirrored
+        fits = max((d.fit or 0.0 for _, d in tried), default=0.0)
+        lost = not any(d.steps for _, d in tried)
+        if lost or (fits < SCRAMBLE_FITS and mirrored(scrambled.s, own.observations)):
+            tr = track(scrambled.s, own.observations)
+            if tr.solved or lost:
+                job.scan = own
+                moves = [(m.move, m.t, m.confidence) for m in tr.moves]
+                return _guess(job, moves, tr.solved, tr.mirror, colour_costs(own.observations, tr.mirror), [])
+    job.scan, d = max(tried, key=lambda x: (x[1].joined, bool(x[1].steps), x[1].fit or 0.0))
+    return _package(job, d, max((x.fit for _, x in tried if x.fit is not None), default=None), upright)
+
+
+def _package(job: Job, d, fit: float | None, upright: str = "") -> dict:
+    """``fit``: how well the cube before the solve was seen to match the scramble.  ``upright``: the
+    rotation from how the scramble leaves the cube to white on top and green in front."""
+    from .decode import write
+
+    warnings = []
+    if fit is not None and fit < SCRAMBLE_FITS:
+        warnings.append("The cube at the start of the video doesn't look like this scramble. Check the scramble you typed.")
+    if not d.joined:
+        where = "" if d.gap is None else f" Moves around {d.gap:.1f} s are the least certain."
+        warnings.append(f"Cube Cam couldn't follow the whole solve: these moves don't end with a solved cube, and some are missing or wrong.{where}")
+    moves = write(d)
+    moves = [(r, moves[0][1], moves[0][2]) for r in upright.split()] + moves if moves else []
+    return _guess(job, moves, d.joined, False, d.views, warnings)
+
+
+def _guess(job: Job, moves: list[tuple[str, float, float]], solved: bool, mirror: bool, views, warnings: list[str]) -> dict:
+    scan = job.scan
+    turns = [t for m, t, _ in moves if m[0] not in "xyz"]
+    solve_start = solve_end = None
+    if turns:
+        before = [v.t1 for v in views if v.t1 < turns[0]]
+        solve_start = round(before[-1] if before else max(0.0, turns[0] - 0.3), 2)
+        after = [v.t0 for v in views if v.t0 > turns[-1]]
+        solve_end = round(after[0] if after else turns[-1] + 0.3, 2)
+    step = max(1, int(round(scan.fps / 10)))
+    return {
+        "mode": "guessed",
+        "scramble": job.scramble,
+        "fps": round(scan.fps, 2),
+        "duration": round(scan.duration, 2),
+        "width": scan.width,
+        "height": scan.height,
+        "moves": [{"move": m, "t": t, "confidence": c} for m, t, c in moves],
+        "solved": solved,
+        "mirror": mirror,
+        "start": job.start if job.start is not None else solve_start,
+        "end": job.end if job.end is not None else solve_end,
+        "views": [{"t0": v.t0, "t1": v.t1, "labels": v.labels} for v in views],
+        "motion": [max(scan.motion[i : i + step]) for i in range(0, len(scan.motion), step)],
+        "motion_step": round(step / scan.fps, 4),
+        "warnings": scan.warnings + warnings,
+    }
 
 
 def _last_layer(job: Job, sol: str) -> tuple[dict | None, str, int]:
@@ -379,6 +447,9 @@ def check(scramble: str, moves: list[tuple[str, float]], views: list[dict]) -> d
         c = c.move([m])
         timeline.append((t, c.s))
     solved = c.is_solved()
+    # before the first turn no move can be wrong: what doesn't fit there was misread
+    first_turn = next((t for m, t in seq if m[0] not in "xyz"), float("inf"))
+    views = [v for v in views if (v["t0"] + v["t1"]) / 2 >= first_turn]
     bad = []
     for v in views:
         mid = (v["t0"] + v["t1"]) / 2

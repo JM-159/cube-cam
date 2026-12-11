@@ -195,10 +195,12 @@ def _search(start: str, views: list[Seen], mats: list, beam: int | None = None, 
     return (solved[0], True) if solved else (nodes[0], False)
 
 
-def _views(start: str, observations: list[Observation]) -> tuple[list[Seen], list]:
-    """Held-frame readings, repeated views merged (keeping the first orientation of each run)."""
-    observations = [o for o in observations if getattr(o, "odd", 0) < MAX_ODD]  # skip layers mid-turn
-    held = colour_costs(observations, False, start, merge=False)
+def _views(start: str, observations: list[Observation], held: list[Seen] | None = None) -> tuple[list[Seen], list]:
+    """Held-frame readings, repeated views merged (keeping the first orientation of each run).
+    ``held``: one per observation, when the colours are already known."""
+    if held is None:
+        observations = [o for o in observations if getattr(o, "odd", 0) < MAX_ODD]  # skip layers mid-turn
+        held = colour_costs(observations, False, start, merge=False)
     views: list[Seen] = []
     mats: list = []
     for v, o in zip(held, observations):

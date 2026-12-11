@@ -38,8 +38,12 @@ did (`//` comments are fine).
    solve the cube, and the video must fit it better than the algorithm-list ways. On five real
    solves the kind of OLL (one- or two-look) was picked right every time; PLL guesses are only as
    good as the match between your algorithms and the list, and Cube Cam says when it can't tell.
-2. **Without moves**: Cube Cam guesses the moves from the video. With a camera straight in front
-   it works on drawn test videos; on real hand-held recordings the guess is rough.
+2. **Without moves**: Cube Cam guesses the moves from the video and the scramble. The cube's stickers
+   are read by CubeCheck's models (below) and, when that isn't enough, by Cube Cam's own sticker
+   model; a search from both ends (scramble and solved cube, `vision/decode.py`) then looks for the
+   moves that fit. On eleven real solves three came out fully
+   right and 59% of all turns were right; it takes from half a minute to about four minutes. Always
+   check the guess: moves that end with a solved cube can still be wrong ones.
 3. The editor shows the video, a timeline and a 3D cube that follows the moves. Pick a move to jump
    to it; insert, replace or delete moves, or edit them all as text, then **Re-time from video**
    (no need to upload again while the server keeps the readings).
@@ -50,6 +54,13 @@ Filming tips: cube held up in front of the camera, the scramble done with white 
 front, a moment still before you start; even light. Send originals (from WhatsApp as a Document),
 up to 1 GB. The original is deleted once the playable copy is made; the copy is deleted at the next
 server start or after 20 newer videos.
+
+**CubeCheck (optional).** Put `finder.onnx`, `refiner.onnx` and `reader-3.onnx` from
+[darshanvss/cubecheck](https://huggingface.co/darshanvss/cubecheck) (v0.3.0) in
+`backend/data/models/cubecheck/` and install `onnxruntime-directml` (Windows, uses the graphics
+card) or `onnxruntime`. Without them Cube Cam uses its own sticker model only. The models are by
+Darshan VSS under AGPL-3.0 and are not in git: if you put Cube Cam online for other people, the AGPL
+asks you to offer them its source code.
 
 The sticker model is `backend/data/models/stickers.pt` (in git, 4.8 MB). It is trained on drawn cubes,
 then fine-tuned on frames of real solve videos whose colours were checked against the solver's typed
@@ -114,13 +125,21 @@ First-time setup if the folders are fresh:
 
 ```powershell
 py -3.12 -m venv backend\.venv
-backend\.venv\Scripts\python.exe -m pip install fastapi "uvicorn[standard]" numpy pydantic pytest httpx python-multipart RubikTwoPhase opencv-python-headless scipy imageio-ffmpeg
+backend\.venv\Scripts\python.exe -m pip install fastapi "uvicorn[standard]" numpy pydantic pytest httpx python-multipart RubikTwoPhase opencv-python-headless scipy imageio-ffmpeg onnxruntime-directml
 cd frontend; npm install
 ```
 
 The first time the backend starts it builds the shortest-solution tables (about 70 MB in
 `backend/data/tables/`, roughly 20 minutes, only once). CFOP solving works straight away; the
 "Shortest" tab says when its tables are still being prepared.
+
+## Solve history
+
+Saved solves go to the Cube Cam Supabase project, table `public.solves`, when
+`CUBECAM_SUPABASE_SECRET` (the project's secret key) is in `backend/.env`. The table is closed to
+the publishable key, so only the backend can read or write it. A copy stays in
+`backend/data/history.db`, so the History page still works offline; solves saved offline are sent
+the next time the history is opened. Without the secret key the history stays in that file only.
 
 ## Use your own algorithms
 

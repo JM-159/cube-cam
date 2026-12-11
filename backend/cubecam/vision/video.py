@@ -33,6 +33,7 @@ class Observation:
     faces: dict[str, tuple[list[str], list[bool]]] | None = None
     rotation: list[list[float]] | None = None  # the cube's orientation (held cube -> camera), 3 x 3
     odd: int = 0  # stickers pointing between face directions (a layer mid-turn)
+    labels: str | None = None  # the 54 colours by letter, when the reader names them itself (cubecheck.py)
 
 
 @dataclass
@@ -86,10 +87,13 @@ def scan_video(
     method: str = "auto",
     start: float | None = None,
     end: float | None = None,
+    every: bool = False,
 ) -> VideoScan:
     """``method``: "model" (sticker model, every visible face), "classic" (front + top face
     from shapes), or "auto" (the model when it has been trained).  ``start``/``end``: the solve
-    as the person marked it (seconds); only that part (plus a moment before it) is read."""
+    as the person marked it (seconds); only that part (plus a moment before it) is read.
+    ``every``: read the frames where the picture moves too (the sticker model only): more readings,
+    some of them wrong, which is what guessing the moves needs (decode.py)."""
     from ..tracking import detect
 
     use_model = method == "model" or (method == "auto" and detect.available())
@@ -151,6 +155,9 @@ def scan_video(
     low = float(np.mean(np.sort(part)[: max(3, len(part) // 5)]))
     thr = low * 1.8 + 1.0
     still = np.append(m[1:], m[-1]) <= thr  # this frame matches the next one: at rest
+
+    if every and use_model:
+        still[:] = True
 
     mmap = motion_map(change, read_to - i_from)
 

@@ -15,3 +15,5 @@ backend/data/history.db
 backend/.env
 backend/data/algs_cache.json
 Sample Video/
+backend/.venv-hands/
+backend/research/external/

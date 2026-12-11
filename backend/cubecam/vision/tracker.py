@@ -394,13 +394,17 @@ def tidy(moves: list[TrackedMove]) -> list[TrackedMove]:
     return out
 
 
+def mirrored(start: str, observations: list[Observation]) -> bool:
+    """A selfie camera can save the picture mirrored: decide from the first part of the video."""
+    trial = {m: _run(start, colour_costs(observations, m, start)[:15], beam=10)[0].cost for m in (False, True)}
+    return trial[True] < trial[False]
+
+
 def track(start: str, observations: list[Observation]) -> Track:
     """``start``: the scrambled cube's 54 colours (as held when scrambled: white top, green front)."""
     if not observations:
         return Track([], False, 0.0, False, 0)
-    # A selfie camera can save the picture mirrored: decide from the first part of the video.
-    trial = {m: _run(start, colour_costs(observations, m, start)[:15], beam=10)[0].cost for m in (False, True)}
-    mirror = trial[True] < trial[False]
+    mirror = mirrored(start, observations)
     views = colour_costs(observations, mirror, start)
     node, solved = _run(start, views)
     return Track(tidy(_history(node)), solved, round(node.cost, 2), mirror, len(views))

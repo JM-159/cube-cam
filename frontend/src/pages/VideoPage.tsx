@@ -724,7 +724,8 @@ export function VideoEditor({
             </button>
           )}
           {retimeError && <p className="errors">{retimeError}</p>}
-          {!timed && firstBad !== null && (
+          {/* moves that solve the cube are rarely off; single misread frames would raise a false alarm */}
+          {!timed && !verified && firstBad !== null && (
             <p className="vid-note">
               The moves stop matching the video at{" "}
               <button type="button" className="link" onClick={() => { video.current?.pause(); seek(firstBad); }}>
