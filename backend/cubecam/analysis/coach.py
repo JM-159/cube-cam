@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import math
 from functools import lru_cache
+from itertools import permutations
 from pathlib import Path
 
 from ..algs.library import Library, default_library, oll_key, pll_key
@@ -111,6 +112,22 @@ def _pair_alt(state: Cube, color: str, pair, lib: Library):
     return {"moves": alt, "move_count": count_moves(alt), "verified": True,
             "label": cid or label or "Found by search", "case_id": cid or lib_case[0], "case_name": cname or lib_case[1],
             "fewest": None if shortest is None else len(shortest)}
+
+
+def _pairs_alt(state: Cube, color: str, pairs, lib: Library):
+    """Two pairs that were finished on the same move: the shortest checked way to solve them one
+    after the other."""
+    best = None
+    for first, second in permutations(pairs, 2):
+        a = _pair_alt(state, color, first, lib)
+        b = a and _pair_alt(state.move(a["moves"]), color, second, lib)
+        if not b:
+            continue
+        moves = list(a["moves"]) + list(b["moves"])
+        if best is None or count_moves(moves) < best["move_count"]:
+            best = {"moves": moves, "move_count": count_moves(moves), "verified": True,
+                    "label": "One pair after the other", "case_id": None, "case_name": None, "fewest": None}
+    return best
 
 
 def _ll_alt(state: Cube, color: str, which: str, lib: Library):
@@ -236,6 +253,8 @@ def analyze(scramble: str, solution: str, total_time: float | None = None, lib: 
                 d["notes"].append("A piece of this pair started in another slot, so there is no single-case comparison.")
         elif seg.key == "f2l":
             d["notes"].append("Multislot: two pairs finished on the same move.")
+            if len(seg.slots) == 2:
+                d["alternative"] = _pairs_alt(start_state, color, seg.slots, lib)
         elif seg.key in ("oll", "pll") and not seg.skip:
             alt = _ll_alt(start_state, color, seg.key, lib)
             d["alternative"] = alt
@@ -252,21 +271,20 @@ def analyze(scramble: str, solution: str, total_time: float | None = None, lib: 
         eff = 10 * min(1.0, reference.total_moves / n_moves)
         parts.append({"key": "efficiency", "name": "Efficiency", "score": _r(eff, 1),
                       "detail": f"{n_moves} moves; a computer-planned CFOP solve of this scramble with the same cross needs {reference.total_moves}."})
-        if timed and solve_time:
-            sc = R["score"]
+        sc = R["score"]
+        if solve_time:
             speed = 10 * max(0.0, min(1.0, math.log(max(tps, 1)) / math.log(sc["tps_for_full_marks"])))
+            parts.append({"key": "speed", "name": "Turning speed", "score": _r(speed, 1),
+                          "detail": f"{tps:.1f} turns per second."})
+        if timed and solve_time:
             pause_total = sum(p["gap"] for p in pauses)
             share = pause_total / solve_time
             flow = 10 * max(0.0, min(1.0, 1 - 2 * share))
-            parts.append({"key": "speed", "name": "Turning speed", "score": _r(speed, 1),
-                          "detail": f"{tps:.1f} turns per second."})
             parts.append({"key": "flow", "name": "Flow", "score": _r(flow, 1),
                           "detail": f"{share * 100:.0f}% of the solve was spent paused ({len(pauses)} stops, {pause_total:.1f} s)."})
-            w = sc["weights_timed"]
-            score = sum(p["score"] * w[p["key"]] for p in parts)
-        else:
-            score = eff
-        score = _r(score, 1)
+        # without times on the moves there is no flow (and without a solve time no speed): the rest counts
+        w = sc["weights_timed"]
+        score = _r(sum(p["score"] * w[p["key"]] for p in parts) / sum(w[p["key"]] for p in parts), 1)
 
     tips = _tips(ph, phases, pauses, scrambled, color, n_moves, solve_time, spm, moves) if ph.solved else []
     tips.sort(key=lambda t: -t["saves_s"])

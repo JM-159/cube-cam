@@ -288,8 +288,9 @@ export const api = {
   example: () => call<ExampleSolve>("/analyze/example"),
   history: () => call<{ solves: SavedSolve[]; trends: Trends | null }>("/history"),
   savedSolve: (id: number) => call<SavedSolve>(`/history/${id}`),
-  saveSolve: (scramble: string, solution: string, total_time: number | null, source: "typed" | "video") =>
-    call<SavedSolve>("/history", { scramble, solution, total_time, source }),
+  /** Save a solve; `replace` is the saved solve it corrects. The same solve is never saved twice. */
+  saveSolve: (scramble: string, solution: string, total_time: number | null, source: "typed" | "video", replace: number | null = null) =>
+    call<SavedSolve & { saved: "new" | "updated" | "same" }>("/history", { scramble, solution, total_time, source, replace }),
   deleteSolve: (id: number) => call<{ deleted: number }>(`/history/${id}`, undefined, "DELETE"),
   scanFace: (image: Blob, mode: "guide" | "photo") => {
     const f = new FormData();

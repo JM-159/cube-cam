@@ -331,7 +331,7 @@ export function HistoryPage() {
   };
 
   const remove = async (s: SavedSolve) => {
-    if (!window.confirm(`Delete the ${sec(s.time)} s solve from ${when(s.created_at)}? This can't be undone.`)) return;
+    if (!window.confirm(`Delete the ${s.time != null ? `${sec(s.time)} s ` : ""}solve from ${when(s.created_at)}? This can't be undone.`)) return;
     setBusy(s.id);
     setActing("delete");
     try {
@@ -347,7 +347,7 @@ export function HistoryPage() {
   return (
     <div className="history">
       <h1>Solve history</h1>
-      <p className="lede">Solves you saved from the analysis, kept on this computer only.</p>
+      <p className="lede">Every solve you analyze is saved here.</p>
       {error && (
         <div className="errors" role="alert">
           <p>{error}</p>
@@ -357,7 +357,7 @@ export function HistoryPage() {
         <div className="empty">
           <h2>No saved solves yet</h2>
           <p>
-            Analyze a solve, typed or from a video, then choose Save to history. Your times and pauses show up here.
+            Analyze a solve, typed or from a video, and it's saved here by itself with your times and pauses.
           </p>
           <a className="btn btn-hot" href="#/solve">
             Analyze a solve

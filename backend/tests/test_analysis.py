@@ -81,8 +81,23 @@ def test_untimed_and_unsolved():
     r = analyze("F R U' L2 B D' R2 U F'", fmt(sol.moves))
     assert r["summary"]["solved"] and r["summary"]["time"] is None
     assert len(r["summary"]["score_parts"]) == 1  # efficiency only
+    # the solve time alone gives the turns per second
+    t = analyze("F R U' L2 B D' R2 U F'", fmt(sol.moves), 20.0)["summary"]
+    assert t["tps"] == round(t["moves"] / 20.0, 1) and [p["key"] for p in t["score_parts"]] == ["efficiency", "speed"]
     bad = analyze("F R U' L2 B D' R2 U F'", fmt(sol.moves[:-3]))
     assert not bad["summary"]["solved"] and bad["errors"] and bad["summary"]["score"] is None
+
+
+def test_two_pairs_at_once_still_get_a_best_way():
+    from cubecam.algs.library import default_library
+    from cubecam.analysis.coach import _pairs_alt
+    from cubecam.analysis.phases import status
+
+    c = Cube().move("R U R' U' L' U' L U")
+    pairs = [p for p in status(Cube(), "W").slots if p not in status(c, "W").slots]
+    assert len(pairs) == 2
+    alt = _pairs_alt(c, "W", pairs, default_library())
+    assert status(c.move(alt["moves"]), "W").slots == status(Cube(), "W").slots
 
 
 def test_api_analyze():

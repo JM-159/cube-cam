@@ -16,14 +16,24 @@ type Results =
       kind: "analysis";
       report: Analysis;
       made: { scr: string; sol: string; t: number | null; source: "typed" | "video" };
+      /** its place in the history, once saved */
       savedId: number | null;
+      /** saved just now, so it can be taken out again here */
+      justSaved: boolean;
       fromVideo: boolean;
     };
+
+type Made = Extract<Results, { kind: "analysis" }>["made"];
 
 const FULL = fullMask();
 
 /** What you typed, kept while you visit other pages (this tab only). */
 const kept = { scramble: "", solution: "", total: "", cross: "W" as Cross, movesOpen: false };
+
+/** The saved solve of each read video (by its job), so fixing its moves corrects that one instead of adding another. */
+const savedFromVideo = new Map<string, number>();
+/** The example solve isn't yours, so it stays out of the history. */
+let exampleMoves: string | null = null;
 
 const errorsOf = (e: unknown) => (e as ApiError).errors ?? [String(e)];
 
@@ -65,6 +75,8 @@ export function SolvePage() {
   const [results, setResults] = useState<Results | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  /** moves taken out of the history again: not saved by themselves after that */
+  const unwanted = useRef<string | null>(null);
   const resultsRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -262,6 +274,8 @@ export function SolvePage() {
     from: "typed" | "video" = "typed",
     already: number | null = null,
     fromVideo = false,
+    /** the saved solve this one corrects */
+    replace: number | null = null,
   ) => {
     setErrors([]);
     if (!scr.trim() || !sol.trim()) {
@@ -277,8 +291,13 @@ export function SolvePage() {
     setSaveError(null);
     try {
       const report = await api.analyze(scr, sol, t);
-      setResults({ kind: "analysis", report, made: { scr, sol, t, source: from }, savedId: already, fromVideo });
-      reveal();
+      const made: Made = { scr, sol, t, source: from };
+      setResults({ kind: "analysis", report, made, savedId: already, justSaved: false, fromVideo });
+      if (replace === null) reveal();
+      if (report.summary.solved && already === null && sol !== exampleMoves && sol !== unwanted.current) {
+        const job = fromVideo ? v.jobId : null;
+        void save(made, replace ?? (job ? (savedFromVideo.get(job) ?? null) : null), job);
+      }
     } catch (e) {
       setErrors(errorsOf(e));
     } finally {
@@ -286,19 +305,45 @@ export function SolvePage() {
     }
   };
 
-  const save = async () => {
-    if (results?.kind !== "analysis") return;
-    const { made } = results;
+  /** Every analyzed solve that ends solved goes in the history. */
+  const save = async (made: Made, replace: number | null = null, job: string | null = null) => {
     setSaving(true);
     setSaveError(null);
     try {
-      const saved = await api.saveSolve(made.scr, made.sol, made.t, made.source);
-      setResults({ ...results, savedId: saved.id });
+      const saved = await api.saveSolve(made.scr, made.sol, made.t, made.source, replace);
+      if (job) savedFromVideo.set(job, saved.id);
+      setResults((r) => (r?.kind === "analysis" && r.made === made ? { ...r, savedId: saved.id, justSaved: saved.saved === "new" } : r));
     } catch (e) {
       setSaveError(errorsOf(e).join(" "));
     } finally {
       setSaving(false);
     }
+  };
+
+  /** Take the solve that was just saved out of the history again. */
+  const unsave = async () => {
+    if (results?.kind !== "analysis" || results.savedId === null) return;
+    const { made, savedId } = results;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      await api.deleteSolve(savedId);
+      unwanted.current = made.sol;
+      for (const [job, id] of savedFromVideo) if (id === savedId) savedFromVideo.delete(job);
+      setResults((r) => (r?.kind === "analysis" && r.made === made ? { ...r, savedId: null, justSaved: false } : r));
+    } catch (e) {
+      setSaveError(errorsOf(e).join(" "));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  /** The solve time of an analyzed solve that had none: it gives the turns per second. */
+  const addTime = (t: string) => {
+    if (results?.kind !== "analysis") return;
+    const { made, savedId, fromVideo } = results;
+    setTotal(t);
+    void analyze(made.scr, made.sol, t, made.source, null, fromVideo, savedId);
   };
 
   /** Fill everything in from a handed-over or example solve, then analyze it. */
@@ -316,6 +361,7 @@ export function SolvePage() {
   const loadExample = async () => {
     try {
       const ex = await api.example();
+      exampleMoves = ex.solution;
       loadSolve({ scramble: ex.scramble, solution: ex.solution, total: String(ex.total_time), note: ex.note });
     } catch (e) {
       setErrors(errorsOf(e));
@@ -336,13 +382,19 @@ export function SolvePage() {
   }, []);
 
   // ---- the one main action ----------------------------------------------------------------
-  const mode: "video" | "analyze" | "solve" = v.ready && !v.result ? "video" : solution.trim() ? "analyze" : "solve";
+  // moves typed next to a video are always timed by the video first
+  const mode: "video" | "analyze" | "solve" =
+    v.ready && (!v.result || (solution.trim() && !v.answers(setup ?? "", solution))) ? "video" : solution.trim() ? "analyze" : "solve";
   const cubeReady = setup !== null && !scrambleError;
   const working = busy || v.working;
   const act = () => {
     if (working || setup === null) return;
     if (mode === "video") void v.analyze(setup, solution);
-    else if (mode === "analyze") void analyze(setup, solution, total);
+    else if (mode === "analyze") {
+      const timed = v.ready ? v.timedSolve() : null;
+      if (timed) void analyze(timed.scramble, timed.solution, timed.total, "video", null, true);
+      else void analyze(setup, solution, total);
+    }
     else void solve();
   };
   const actLabel = working
@@ -539,7 +591,7 @@ export function SolvePage() {
             {!v.ready && (
               <div className="moves-foot">
                 <label htmlFor="time">
-                  Solve time <span className="optional">(seconds)</span>
+                  Solve time <span className="optional">(seconds, gives your turns per second)</span>
                 </label>
                 <input id="time" className="an-time" inputMode="decimal" value={total} onChange={(e) => setTotal(e.target.value)} placeholder="14.82" />
                 <button type="button" className="link" onClick={() => void loadExample()} disabled={working}>
@@ -631,23 +683,44 @@ export function SolvePage() {
               {results.report.summary.solved && (
                 <div className="save-bar">
                   {results.savedId ? (
-                    <p className="done-note" role="status">
-                      <span>
-                        Saved in your <a href="#/history">solve history</a>.
-                      </span>
-                    </p>
+                    <>
+                      <p className="done-note" role="status">
+                        <span>
+                          Saved in your <a href="#/history">solve history</a>.
+                        </span>
+                      </p>
+                      {results.justSaved && (
+                        <button type="button" className="btn-quiet btn-small" onClick={() => void unsave()} disabled={saving || busy} aria-busy={saving}>
+                          {saving ? "Removing…" : "Don't keep it"}
+                        </button>
+                      )}
+                    </>
+                  ) : saving ? (
+                    <p role="status">Saving to your solve history…</p>
                   ) : (
                     <>
-                      <button type="button" className="btn" onClick={() => void save()} disabled={saving || busy} aria-busy={saving}>
-                        {saving ? "Saving…" : "Save to history"}
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() => {
+                          unwanted.current = null;
+                          void save(results.made, null, results.fromVideo ? v.jobId : null);
+                        }}
+                        disabled={busy}
+                      >
+                        Save to history
                       </button>
-                      <p>Keeps this solve on this computer so you can follow your progress.</p>
+                      <p>
+                        {results.made.sol === exampleMoves
+                          ? "The example solve isn't yours, so it isn't saved by itself."
+                          : "This solve isn't in your history."}
+                      </p>
                     </>
                   )}
                   {saveError && <p role="alert">{saveError}</p>}
                 </div>
               )}
-              <AnalysisReport key={results.report.moves.join(" ") + results.report.scramble} a={results.report} />
+              <AnalysisReport key={results.report.moves.join(" ") + results.report.scramble} a={results.report} onTime={addTime} busy={busy} />
             </>
           )}
 

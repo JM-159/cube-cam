@@ -203,6 +203,7 @@ def analyze_example():
 
 class HistoryIn(AnalyzeIn):
     source: str = Field("typed", pattern="^(typed|video)$")
+    replace: int | None = Field(None, description="a saved solve this one corrects (moves fixed, time added)")
 
 
 @app.get("/api/history")
@@ -225,7 +226,10 @@ def history_save(body: HistoryIn):
         raise HTTPException(422, detail={"errors": [str(exc)]})
     if not a["summary"]["solved"]:
         raise HTTPException(422, detail={"errors": ["Only solves that end solved can be saved. Check the moves first."]})
-    return history.save(body.scramble, body.solution, body.total_time, body.source, a)
+    try:
+        return history.save(body.scramble, body.solution, body.total_time, body.source, a, body.replace)
+    except history.StoreError as exc:
+        raise HTTPException(503, detail={"errors": [str(exc)]})
 
 
 @app.get("/api/history/{solve_id}")

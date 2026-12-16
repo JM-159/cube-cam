@@ -133,7 +133,49 @@ def where() -> str:
 # saving and reading
 
 
-def save(scramble: str, solution: str, total_time: float | None, source: str, analysis: dict) -> dict:
+def _moves_of(solution: str) -> tuple[str, ...] | None:
+    """The moves without times and comments, to tell whether two entries are the same solve."""
+    from .analysis.parse import ParseError, parse_solution
+
+    try:
+        return tuple(m.move for m in parse_solution(solution))
+    except (ParseError, ValueError):
+        return None
+
+
+def _detail(r) -> int:
+    """How much an entry knows: nothing, the solve time, or the time of every move."""
+    return 2 if r["pause_time"] is not None else 1 if r["time"] is not None else 0
+
+
+def _same_solve(con: sqlite3.Connection, row: dict) -> sqlite3.Row | None:
+    """A saved solve with this scramble, these moves and no other time.  Doing the same scramble
+    the same way again in another time is another solve."""
+    moves = _moves_of(row["solution"])
+    for r in con.execute("select * from solves where scramble = ? order by id desc", (row["scramble"],)):
+        if r["solution"] != row["solution"] and (moves is None or _moves_of(r["solution"]) != moves):
+            continue
+        if r["time"] is None or row["time"] is None or abs(r["time"] - row["time"]) < 0.005:
+            return r
+    return None
+
+
+def _change(con: sqlite3.Connection, cfg: tuple[str, str] | None, old: sqlite3.Row, row: dict) -> None:
+    """Put new moves, times and numbers in a saved solve; it keeps its number and date."""
+    row = {**row, "created_at": old["created_at"], "source": "video" if old["source"] == "video" else row["source"]}
+    if cfg and old["synced"]:
+        try:
+            _call(cfg, "PATCH", f"solves?id=eq.{int(old['id'])}", _to_remote(row), prefer="return=minimal")
+        except Exception as exc:
+            raise StoreError("Supabase can't be reached, so the saved solve wasn't changed. Try again when you're online.") from exc
+    _store_local(con, row, bool(old["synced"]), old["id"])
+
+
+def save(scramble: str, solution: str, total_time: float | None, source: str, analysis: dict,
+         replace: int | None = None) -> dict:
+    """Save a solve.  ``replace`` is a saved solve this one corrects (its moves were fixed, or its
+    time added).  A solve that is already saved isn't saved twice.  ``saved`` in the result says
+    what happened: "new", "updated" or "same"."""
     s = analysis["summary"]
     pauses = analysis.get("pauses") or []
     splits = [
@@ -158,6 +200,18 @@ def save(scramble: str, solution: str, total_time: float | None, source: str, an
     }
     cfg = _remote()
     with _db() as con:
+        old = con.execute("select * from solves where id = ?", (replace,)).fetchone() if replace is not None else None
+        fix = old is not None
+        old = old or _same_solve(con, row)
+        if old is not None:
+            unchanged = old["solution"] == row["solution"] and old["total_time"] == row["total_time"]
+            if not unchanged and (fix or _detail(row) > _detail(old)):
+                _change(con, cfg, old, row)
+                unchanged = False
+            else:
+                unchanged = True
+            con.commit()
+            return {**get(old["id"]), "saved": "same" if unchanged else "updated"}
         new_id = None
         if cfg:
             try:
@@ -167,7 +221,7 @@ def save(scramble: str, solution: str, total_time: float | None, source: str, an
                 new_id = None
         if new_id is None:
             new_id = _store_local(con, row, False)
-    return get(new_id)
+    return {**get(new_id), "saved": "new"}
 
 
 def _out(r: sqlite3.Row, full: bool) -> dict:
@@ -244,7 +298,9 @@ def trends(solves: list[dict]) -> dict | None:
 
     from .analysis.coach import rules
 
-    timed = [s for s in solves if s.get("time") and s.get("splits")][:TREND_SOLVES][::-1]  # oldest first
+    # only solves with a time on their steps: a solve time alone says nothing about the steps
+    timed = [s for s in solves if s.get("time") and any(p.get("time") is not None for p in s.get("splits") or [])]
+    timed = timed[:TREND_SOLVES][::-1]  # oldest first
     if len(timed) < 2:
         return None
     R = rules()

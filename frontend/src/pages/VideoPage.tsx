@@ -24,6 +24,8 @@ const kept: {
   edits: { moves: Move[]; start: number; end: number } | null;
   uploadId: string | null;
   marks: { start: number | null; end: number | null };
+  /** what the result was read for */
+  asked: { scramble: string; solution: string } | null;
 } = {
   file: null,
   url: null,
@@ -32,6 +34,7 @@ const kept: {
   edits: null,
   uploadId: null,
   marks: { start: null, end: null },
+  asked: null,
 };
 
 type Prepared = { id: string; status: "uploading" | "preparing" | "ready" | "error"; progress: number; duration: number | null };
@@ -47,6 +50,16 @@ export const stripComments = (text: string) =>
 
 /** Hand a saved solve to the Solve page (it reads this once on load). */
 export const ANALYZE_HANDOFF = "cubecam.analyze";
+
+/** Moves timed in the video, written from the start of the solve: `R@0.52 U@0.70 …`, and the solve time. */
+function timedFromStart(moves: { move: string; t: number }[], start: number, end: number) {
+  const sorted = [...moves].sort((a, b) => a.t - b.t);
+  const s0 = Math.min(start, ...sorted.filter((m) => !/^[xyz]/.test(m.move)).map((m) => m.t));
+  const solution = sorted
+    .map((m) => (/^[xyz]/.test(m.move) && m.t < s0 ? m.move : `${m.move}@${Math.max(0, m.t - s0).toFixed(2)}`))
+    .join(" ");
+  return { solution, total: Math.max(0.01, end - s0).toFixed(2) };
+}
 
 /**
  * The solve video: upload, the playable copy, the analysis job and its result.
@@ -127,6 +140,7 @@ export function useVideo() {
       const { id } = await api.analyzePrepared(prepared.id, scramble, moves, marks.start, marks.end);
       kept.jobId = id;
       kept.edits = null;
+      kept.asked = { scramble, solution: moves };
       setTypedMoves(!!moves);
       setResult(null);
       setJob({ id, status: "queued", progress: 0 });
@@ -152,9 +166,20 @@ export function useVideo() {
     return () => window.clearTimeout(t);
   }, [job]);
 
+  /** Whether the result on screen was read for this scramble and these moves. */
+  const answers = (scramble: string, solution: string) =>
+    !!result && kept.asked?.scramble === scramble && kept.asked.solution === stripComments(solution);
+
+  /** The moves as they stand in the video editor, with the video's times. */
+  const timedSolve = () => {
+    if (!result) return null;
+    const e = kept.edits ?? { moves: result.moves, start: result.start ?? 0, end: result.end ?? result.duration };
+    return { scramble: result.scramble, ...timedFromStart(e.moves, e.start, e.end) };
+  };
+
   /** Forget the video and start again. */
   const clear = () => {
-    Object.assign(kept, { file: null, url: null, jobId: null, result: null, edits: null, uploadId: null, marks: { start: null, end: null } });
+    Object.assign(kept, { file: null, url: null, jobId: null, result: null, edits: null, uploadId: null, marks: { start: null, end: null }, asked: null });
     setFile(null);
     setUrl(null);
     setResult(null);
@@ -190,6 +215,8 @@ export function useVideo() {
     jobId: kept.jobId,
     pick,
     analyze,
+    answers,
+    timedSolve,
     clear,
   };
 }
@@ -573,13 +600,8 @@ export function VideoEditor({
   };
 
   const analyze = () => {
-    const parts: string[] = [];
-    const s0 = Math.min(start, ...sorted.filter((m) => !/^[xyz]/.test(m.move)).map((m) => m.t));
-    for (const m of sorted) {
-      if (/^[xyz]/.test(m.move) && m.t < s0) parts.push(m.move);
-      else parts.push(`${m.move}@${Math.max(0, m.t - s0).toFixed(2)}`);
-    }
-    onAnalyze(result.scramble, parts.join(" "), Math.max(0.01, end - s0).toFixed(2));
+    const { solution, total } = timedFromStart(sorted, start, end);
+    onAnalyze(result.scramble, solution, total);
   };
 
   const retime = async () => {

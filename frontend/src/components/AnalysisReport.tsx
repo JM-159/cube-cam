@@ -9,7 +9,46 @@ const GROUP: Record<string, string> = { cross: "cross", f2l: "f2l", oll: "oll", 
 
 const sec = (t: number | null | undefined, digits = 2) => (t == null ? "–" : `${t.toFixed(digits)} s`);
 
-function Score({ a }: { a: Analysis }) {
+/** A solve without a time: ask for it here, since turns per second needs it. */
+function AddTime({ onTime, busy }: { onTime: (t: string) => void; busy: boolean }) {
+  const [t, setT] = useState("");
+  const [bad, setBad] = useState(false);
+  return (
+    <form
+      className="add-time"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const ok = Number(t.replace(",", ".")) > 0;
+        setBad(!ok);
+        if (ok) onTime(t.trim());
+      }}
+    >
+      <label htmlFor="add-time">Turns per second needs your solve time, in seconds.</label>
+      <div>
+        <input
+          id="add-time"
+          inputMode="decimal"
+          value={t}
+          onChange={(e) => setT(e.target.value)}
+          placeholder="14.82"
+          autoComplete="off"
+          aria-invalid={bad}
+          aria-describedby={bad ? "add-time-error" : undefined}
+        />
+        <button type="submit" className="btn" disabled={busy} aria-busy={busy}>
+          {busy ? "Adding…" : "Add time"}
+        </button>
+      </div>
+      {bad && (
+        <p id="add-time-error" className="field-error">
+          Type the time as a number of seconds, like 14.82.
+        </p>
+      )}
+    </form>
+  );
+}
+
+function Score({ a, onTime, busy }: { a: Analysis; onTime?: (t: string) => void; busy: boolean }) {
   const s = a.summary;
   return (
     <section className="score" aria-label="Summary">
@@ -35,6 +74,7 @@ function Score({ a }: { a: Analysis }) {
           <dd>{s.rotations}</dd>
         </div>
       </dl>
+      {s.time == null && onTime && <AddTime onTime={onTime} busy={busy} />}
       <ul className="parts">
         {s.score_parts.map((p) => (
           <li key={p.key}>
@@ -49,7 +89,11 @@ function Score({ a }: { a: Analysis }) {
           </li>
         ))}
       </ul>
-      {!s.timed && <p className="note">Add times to your moves (like R@0.52) to also score turning speed and flow.</p>}
+      {!s.timed && (
+        <p className="note">
+          Speed and pauses for each step need a time on every move: analyze a video of the solve, or type moves like R@0.52.
+        </p>
+      )}
     </section>
   );
 }
@@ -98,34 +142,68 @@ function Timeline({ a, onPick }: { a: Analysis; onPick: (i: number) => void }) {
 
 function PhaseRow({
   p,
+  timed,
   selected,
+  playing,
   onSelect,
+  onPlayBest,
 }: {
   p: AnalysisPhase;
+  timed: boolean;
   selected: boolean;
+  /** the move of the best way that the 3D cube is at, while it plays it */
+  playing: number | null;
   onSelect: () => void;
+  onPlayBest: () => void;
 }) {
   const alt = p.alternative;
   const better = alt && alt.move_count < p.move_count;
+  const cls = selected ? "is-sel" : undefined;
   return (
-    <tr className={selected ? "is-sel" : undefined}>
-      <th scope="row">
-        <button type="button" className="row-btn" onClick={onSelect} aria-pressed={selected}>
-          {p.title}
-        </button>
-        {p.case_id && <span className="row-case">{p.case_name && p.key !== "f2l" ? p.case_name : p.case_id}</span>}
-      </th>
-      <td>{p.move_count}</td>
-      <td>{p.time != null ? p.time.toFixed(2) : "–"}</td>
-      <td>{p.tps != null ? p.tps.toFixed(1) : "–"}</td>
-      <td>{p.recognition != null ? p.recognition.toFixed(2) : "–"}</td>
-      <td>{p.pause_time == null ? "–" : p.pauses ? `${p.pause_time.toFixed(2)} (${p.pauses})` : "0"}</td>
-      <td className={better ? "is-better" : undefined}>{alt ? alt.move_count : "–"}</td>
-    </tr>
+    <>
+      <tr className={[cls, alt ? "has-best" : ""].filter(Boolean).join(" ") || undefined}>
+        <th scope="row">
+          <button type="button" className="row-btn" onClick={onSelect} aria-pressed={selected}>
+            {p.title}
+          </button>
+          {p.case_id && <span className="row-case">{p.case_name && p.key !== "f2l" ? p.case_name : p.case_id}</span>}
+        </th>
+        <td>{p.move_count}</td>
+        {timed && (
+          <>
+            <td>{p.time != null ? p.time.toFixed(2) : "–"}</td>
+            <td>{p.tps != null ? p.tps.toFixed(1) : "–"}</td>
+            <td>{p.recognition != null ? p.recognition.toFixed(2) : "–"}</td>
+            <td>{p.pause_time == null ? "–" : p.pauses ? `${p.pause_time.toFixed(2)} (${p.pauses})` : "0"}</td>
+          </>
+        )}
+      </tr>
+      {alt && (
+        <tr className={`best-row${selected ? " is-sel" : ""}`}>
+          <td colSpan={timed ? 6 : 2}>
+            <div className="best">
+              <span className={`best-count${better ? " is-better" : ""}`}>
+                {better
+                  ? `Best, ${alt.move_count} moves`
+                  : alt.move_count === p.move_count
+                    ? `Yours is as short (${alt.move_count} moves)`
+                    : `Yours is shorter; the usual way is ${alt.move_count} moves`}
+              </span>
+              <MoveList moves={alt.moves} empty="Already done" active={playing} />
+              {alt.moves.length > 0 && (
+                <button type="button" className="btn-quiet btn-small" onClick={onPlayBest} aria-label={`Play the best way for ${p.title}`}>
+                  Play
+                </button>
+              )}
+            </div>
+          </td>
+        </tr>
+      )}
+    </>
   );
 }
 
-export function AnalysisReport({ a }: { a: Analysis }) {
+export function AnalysisReport({ a, onTime, busy = false }: { a: Analysis; onTime?: (t: string) => void; busy?: boolean }) {
   const [sel, setSel] = useState(-1);
   const [mode, setMode] = useState<"yours" | "better">("yours");
   const [active, setActive] = useState<number | null>(null);
@@ -135,6 +213,13 @@ export function AnalysisReport({ a }: { a: Analysis }) {
     setSel(i);
     setMode("yours");
     setActive(null);
+  };
+
+  const playBest = (i: number) => {
+    setSel(i);
+    setMode("better");
+    setActive(null);
+    setPlayCount((n) => n + 1);
   };
 
   const phase = sel >= 0 ? a.phases[sel] : null;
@@ -163,7 +248,7 @@ export function AnalysisReport({ a }: { a: Analysis }) {
         </p>
       )}
 
-      {a.summary.solved && <Score a={a} />}
+      {a.summary.solved && <Score a={a} onTime={onTime} busy={busy} />}
 
       {a.top.length > 0 && (
         <section aria-labelledby="practise">
@@ -214,21 +299,37 @@ export function AnalysisReport({ a }: { a: Analysis }) {
                   <tr>
                     <th scope="col">Step</th>
                     <th scope="col">Moves</th>
-                    <th scope="col">Time</th>
-                    <th scope="col">TPS</th>
-                    <th scope="col">Recog.</th>
-                    <th scope="col">Paused</th>
-                    <th scope="col">Best</th>
+                    {a.summary.timed && (
+                      <>
+                        <th scope="col">Time</th>
+                        <th scope="col">TPS</th>
+                        <th scope="col">Recog.</th>
+                        <th scope="col">Paused</th>
+                      </>
+                    )}
                   </tr>
                 </thead>
                 <tbody>
                   {a.phases.map((p, i) => (
-                    <PhaseRow key={i} p={p} selected={sel === i} onSelect={() => pick(i)} />
+                    <PhaseRow
+                      key={i}
+                      p={p}
+                      timed={a.summary.timed}
+                      selected={sel === i}
+                      playing={sel === i && mode === "better" ? active : null}
+                      onSelect={() => pick(i)}
+                      onPlayBest={() => playBest(i)}
+                    />
                   ))}
                 </tbody>
               </table>
             </div>
-            <p className="tl-key">Recog.: time before the first turn of the step. Paused: seconds with no turning in the step (number of stops). Best: fewest moves for that step, checked on your cube.</p>
+            <p className="tl-key">
+              Under each step is the best way to do it from where your cube was: for F2L the shortest checked way, for OLL and PLL the
+              algorithm in your list.
+              {a.summary.timed &&
+                " TPS: turns per second. Recog.: time before the first turn of the step. Paused: seconds with no turning in the step (number of stops)."}
+            </p>
           </div>
         </div>
 

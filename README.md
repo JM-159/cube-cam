@@ -135,7 +135,8 @@ The first time the backend starts it builds the shortest-solution tables (about 
 
 ## Solve history
 
-Saved solves go to the Cube Cam Supabase project, table `public.solves`, when
+Every analyzed solve that ends solved is saved by itself (the same solve only once; fixing its moves or
+adding its time updates it). Saved solves go to the Cube Cam Supabase project, table `public.solves`, when
 `CUBECAM_SUPABASE_SECRET` (the project's secret key) is in `backend/.env`. The table is closed to
 the publishable key, so only the backend can read or write it. A copy stays in
 `backend/data/history.db`, so the History page still works offline; solves saved offline are sent

@@ -32,6 +32,9 @@ class FakeSupabase:
             out = [r for r in self.rows.values()
                    if all(str(r[k]) == v[3:] for k, v in q.items() if k not in ("select", "order"))]
             return [{"id": r["id"]} for r in out] if q.get("select") == "id" else sorted(out, key=lambda r: r["id"])
+        if method == "PATCH":
+            self.rows[int(q["id"][3:])].update(json.loads(json.dumps(body)))
+            return None
         if method == "DELETE":
             gone = self.rows.pop(int(q["id"][3:]), None)
             return [gone] if gone else []
@@ -107,3 +110,41 @@ def test_without_the_secret_key_it_stays_local(tmp_path, monkeypatch):
     s = save()
     assert [x["id"] for x in history.list_all()] == [s["id"]]
     assert history.delete(s["id"]) and history.list_all() == []
+
+
+UNTIMED = {**ANALYSIS, "summary": {**ANALYSIS["summary"], "time": None, "tps": None, "timed": False}}
+
+
+def test_the_same_solve_is_saved_once(remote):
+    first = history.save("R U", "U' R' // all", None, "typed", UNTIMED)
+    again = history.save("R U", "U' R'", None, "typed", UNTIMED)
+    assert first["saved"] == "new" and again["saved"] == "same" and again["id"] == first["id"]
+    # the same moves with their times say more: they go in the solve already there...
+    timed = history.save("R U", "U'@0.3 R'@12.5", 12.5, "video", ANALYSIS)
+    assert timed["saved"] == "updated" and timed["id"] == first["id"] and timed["tps"] == 4.0
+    assert timed["created_at"] == first["created_at"] and timed["source"] == "video"
+    # ...and analyzing them without times afterwards loses nothing
+    assert history.save("R U", "U' R'", None, "typed", UNTIMED)["tps"] == 4.0
+    # the same scramble in another time, or another way, is another solve
+    other = {**ANALYSIS, "summary": {**ANALYSIS["summary"], "time": 11.0}}
+    assert history.save("R U", "U'@0.3 R'@11", 11.0, "video", other)["saved"] == "new"
+    assert history.save("R U", "U' R2 R", None, "typed", UNTIMED)["saved"] == "new"
+    assert len(remote.rows) == 3 == len(history.list_all())
+
+
+def test_a_corrected_solve_replaces_the_saved_one(remote):
+    s = save()
+    fixed = history.save(s["scramble"], "R@0.0 U'@0.5", 12.5, "video", ANALYSIS, replace=s["id"])
+    assert fixed["saved"] == "updated" and fixed["id"] == s["id"]
+    assert remote.rows[s["id"]]["solution"] == "R@0.0 U'@0.5" and len(remote.rows) == 1
+    remote.online = False
+    with pytest.raises(history.StoreError):  # never two different versions of one solve
+        history.save(s["scramble"], "R@0.0 U2@0.5", 12.5, "video", ANALYSIS, replace=s["id"])
+    assert history.get(s["id"])["solution"] == "R@0.0 U'@0.5"
+
+
+def test_trends_need_times_on_the_steps(remote):
+    timed = {"time": 12.0, "splits": [{"title": "Cross", "key": "cross", "time": 2.0, "moves": 7, "pause_time": 0.1}]}
+    total_only = {"time": 10.0, "splits": [{"title": "Cross", "key": "cross", "time": None, "moves": 7, "pause_time": None}]}
+    assert history.trends([total_only, timed]) is None
+    assert history.trends([total_only, timed, timed])["solves"] == 2

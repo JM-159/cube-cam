@@ -1489,9 +1489,62 @@ input[type="file"]:disabled::file-selector-button {
   font-weight: 400;
   color: var(--bark);
 }
-.phase-table td.is-better {
-  font-weight: 800;
+/* the best way for a step, written out under it */
+.phase-table tr.has-best > * {
+  border-bottom: 0;
+  padding-bottom: 2px;
+}
+.phase-table .best-row td {
+  padding: 0 8px 10px;
+  text-align: left;
+  white-space: normal;
+}
+.phase-table tbody tr.best-row.is-sel td {
+  box-shadow: inset 4px 0 0 var(--ink);
+}
+.best {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 12px;
+  max-width: calc(100cqw - 16px); /* in view even when the table scrolls sideways */
+  align-items: center;
+}
+.best-count {
+  grid-column: 1 / -1;
+  font-size: 14px;
+  color: var(--bark);
+}
+.best-count.is-better {
+  font-weight: 700;
   color: var(--ok);
+}
+.best .moves {
+  font-weight: 600;
+}
+.score > .note {
+  grid-column: 1 / -1;
+  margin: 12px 0 0;
+}
+.add-time {
+  grid-column: 1 / -1;
+  margin-top: 16px;
+}
+.add-time > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 6px;
+}
+.add-time input {
+  width: 7.5em;
+  padding: 8px 12px;
+  border: 2px solid var(--ink);
+  border-radius: var(--r);
+  background: var(--card);
+}
+.add-time input:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow);
 }
 .phase-detail {
   margin-top: 20px;
