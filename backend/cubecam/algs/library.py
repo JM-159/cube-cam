@@ -140,6 +140,7 @@ class Library:
     pll: dict = field(default_factory=dict)
     problems: list[str] = field(default_factory=list)
     checks: dict[str, list[str]] = field(default_factory=dict)  # extra sets: set -> problems
+    pictures: dict[str, list[dict]] = field(default_factory=dict)  # filled by pictures.py
 
 
 def regrip(alg: list[str]) -> list[str]:

@@ -182,6 +182,19 @@ export type VideoCheck = {
   first_mismatch: number | null;
 };
 
+export type AlgCase = {
+  id: string;
+  name: string;
+  group: string;
+  algs: string[];
+  preferred: number;
+  source: string;
+  /** the cube before the algorithm: 54 letters in URFDLB order, "-" = doesn't matter */
+  picture?: string;
+  /** the algorithms, each with the top-layer turn to do first from the pictured position */
+  lines?: { turn: string; moves: string }[];
+};
+
 export class ApiError extends Error {
   errors: string[];
   badStickers: number[];
@@ -279,7 +292,7 @@ export const api = {
       ok: boolean;
       report: string[];
       origin?: Record<string, "supabase" | "cache" | "files">;
-      sets: Record<string, { id: string; name: string; group: string; algs: string[]; preferred: number; source: string }[]>;
+      sets: Record<string, AlgCase[]>;
       order?: string[];
       info?: Record<string, { title: string; text: string; cases: number; solver: boolean }>;
     }>("/algs"),

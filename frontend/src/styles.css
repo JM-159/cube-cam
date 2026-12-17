@@ -981,22 +981,6 @@ input[type="file"]:disabled::file-selector-button {
 .algs {
   max-width: 900px;
 }
-.coverage {
-  border: 2px solid var(--ok);
-  border-left-width: 6px;
-  background: var(--ok-bg);
-  padding: 10px 16px;
-  border-radius: var(--r);
-  margin-bottom: 8px;
-}
-.coverage.is-bad {
-  border-color: var(--bad);
-  background: var(--bad-bg);
-}
-.coverage p {
-  margin: 0;
-  color: var(--ink);
-}
 .alg-group {
   margin-bottom: 36px;
 }
@@ -1018,10 +1002,46 @@ input[type="file"]:disabled::file-selector-button {
   border-bottom: 2px solid var(--ink);
 }
 .alg-table tbody th {
+  padding-right: 24px;
   font-weight: 700;
   font-size: 18px;
   white-space: nowrap;
   width: 12em;
+}
+.alg-case {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.case-pic {
+  --no-sticker: #b4aea6;
+  --grid-soft: #cfa900; /* behind arrows, so they stand out */
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+.case-pic svg {
+  display: block;
+  width: 84px;
+  height: 84px;
+}
+@media (max-width: 640px) {
+  .alg-case {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+  .alg-table tbody th {
+    width: auto;
+    white-space: normal;
+  }
+  .case-pic {
+    flex-direction: column;
+  }
+  .case-pic svg {
+    width: 76px;
+    height: 76px;
+  }
 }
 .alg-table tbody tr {
   transition: background-color 120ms;

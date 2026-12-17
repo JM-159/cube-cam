@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ApiError, api } from "../api";
+import { CasePicture } from "../components/CasePicture";
 
 type Data = Awaited<ReturnType<typeof api.algs>>;
 
@@ -65,12 +66,6 @@ export function AlgorithmsPage() {
           </>
         )}
       </p>
-      <div className={`coverage${data.ok ? "" : " is-bad"}`}>
-        {data.report.map((l, i) => (
-          <p key={i}>{l}</p>
-        ))}
-      </div>
-
       <div className="tabs is-hot" role="tablist" aria-label="Algorithm set">
         {order.map((s) => (
           <button key={s} role="tab" className="tab" aria-selected={set === s} onClick={() => pickSet(s)}>
@@ -81,6 +76,11 @@ export function AlgorithmsPage() {
       <p className="summary">
         {info?.text ?? FALLBACK_TEXT[set]}
         {info && !info.solver && " Found by search and checked on a virtual cube; the most fluent algorithm is listed first."}
+      </p>
+      <p className="note">
+        Each picture is the cube before the algorithm, held with yellow on top and green in front. Grey stickers don't
+        matter. {set === "PLL" && "Arrows show where the pieces go. "}A turn in brackets, like (U2), comes first when an
+        algorithm starts from another angle than the picture.
       </p>
 
       {groups.length > 1 && (
@@ -110,14 +110,20 @@ export function AlgorithmsPage() {
                 .map((c) => (
                   <tr key={c.id}>
                     <th scope="row">
-                      {c.id}
-                      {c.name && c.name !== c.id && !c.name.includes("#") && <span className="alg-name">{c.name}</span>}
-                      {c.source === "generated" && CFOP.includes(set) && <span className="alg-tag">found by search</span>}
+                      <div className="alg-case">
+                        {c.picture && <CasePicture set={set} picture={c.picture} label={c.id} />}
+                        <div>
+                          {c.id}
+                          {c.name && c.name !== c.id && !c.name.includes("#") && <span className="alg-name">{c.name}</span>}
+                          {c.source === "generated" && CFOP.includes(set) && <span className="alg-tag">found by search</span>}
+                        </div>
+                      </div>
                     </th>
                     <td>
-                      {c.algs.map((a, i) => (
+                      {(c.lines ?? c.algs.map((a) => ({ turn: "", moves: a }))).map((l, i) => (
                         <div key={i} className={`moves${i === c.preferred ? "" : " is-alt"}`}>
-                          {a}
+                          {l.turn && `(${l.turn}) `}
+                          {l.moves}
                         </div>
                       ))}
                     </td>

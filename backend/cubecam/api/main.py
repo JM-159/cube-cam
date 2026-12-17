@@ -152,14 +152,16 @@ def solve_cfop_route(body: SolveIn):
 @app.get("/api/algs")
 def algorithms():
     from ..algs.check import report
+    from ..algs.pictures import pictures
 
     lib = default_library()
+    drawn = pictures(lib)
     ok, lines, *_ = report(lib)
     sets = {
         name: [
             {"id": c.id, "name": c.name, "group": c.group, "algs": [fmt(a) for a in c.algs],
-             "preferred": c.preferred, "source": c.source}
-            for c in cases
+             "preferred": c.preferred, "source": c.source, **pic}
+            for c, pic in zip(cases, drawn[name])
         ]
         for name, cases in lib.cases.items()
     }
