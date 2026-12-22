@@ -244,6 +244,13 @@ def list_all() -> list[dict]:
         return [_out(r, False) for r in con.execute("select * from solves order by created_at desc, id desc")]
 
 
+def recent(limit: int = 200) -> list[tuple[str, str]]:
+    """(scramble, moves) of the latest saved solves, from this computer's copy."""
+    with _db() as con:
+        rows = con.execute("select scramble, solution from solves order by created_at desc, id desc limit ?", (limit,)).fetchall()
+    return [(r["scramble"], " ".join(m)) for r in rows if (m := _moves_of(r["solution"]))]
+
+
 def get(solve_id: int) -> dict | None:
     with _db() as con:
         r = con.execute("select * from solves where id = ?", (solve_id,)).fetchone()

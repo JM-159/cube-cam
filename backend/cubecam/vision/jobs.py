@@ -2,9 +2,11 @@
 
 Jobs live in memory (they're gone after a server restart).  A video sent with the analysis is
 deleted as soon as it has been read.  A video uploaded first, to mark the solve on it
-(``prepare``), is turned into a small 1080p copy every browser can play (phones record HEVC);
-the original is deleted, and the copy is kept only while its analysis may still be open: it
-goes when the job is dropped (after KEEP_JOBS newer ones) and at the next server start.
+(``prepare``), is turned into a small 1080p copy for the readers, in the background: the page
+plays the person's own file meanwhile (or a ``quick_copy``, in a browser that can't), and an
+analysis asked for early waits for the copy.  Then the original is deleted, and the copy is kept
+only while its analysis may still be open: it goes when the job is dropped (after KEEP_JOBS newer
+ones) and at the next server start.
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ from .video import VideoError, scan_video
 log = logging.getLogger(__name__)
 UPLOADS = os.path.join(os.path.dirname(__file__), "..", "..", "data", "uploads")
 KEEP_JOBS = 20
+SURE = 0.85  # below this chance that every move is right, the person is told where to look
 SCRAMBLE_FITS = 0.6  # share of the stickers seen before the solve that should match the scramble (chance: about 0.5)
 
 
@@ -34,7 +37,7 @@ class Job:
     id: str
     scramble: str
     solution: str | None = None  # typed moves to time from the video (else: guess the moves)
-    status: str = "queued"  # queued | reading | tracking | done | error
+    status: str = "queued"  # queued | preparing (its upload) | reading | tracking | done | error
     progress: float = 0.0
     error: str | None = None
     result: dict | None = None
@@ -54,18 +57,22 @@ _LOCK = threading.Lock()
 
 
 PREVIEW_WIDTH = 1920
+QUICK_WIDTH = 960
 
 
 @dataclass
 class Upload:
     id: str
     path: str                    # the original, until the copy is made
-    preview: str | None = None   # the playable copy
+    preview: str | None = None   # the copy that is read
+    quick: str | None = None     # a small copy, made only for a browser that can't play the original
     status: str = "preparing"    # preparing | ready | error
     progress: float = 0.0
     duration: float | None = None
     error: str | None = None
     created: float = field(default_factory=time.time)
+    finished: threading.Event = field(default_factory=threading.Event)  # ready, or given up
+    lock: threading.Lock = field(default_factory=threading.Lock)  # held while the quick copy is made
 
 
 UPLOADS_DONE: dict[str, Upload] = {}
@@ -94,34 +101,41 @@ def _ffmpeg() -> str | None:
         return None
 
 
-def _hdr_transfer(path: str) -> str | None:
-    """The video's HDR transfer ("arib-std-b67" = HLG, as iPhones record; "smpte2084" = PQ), or
-    None for ordinary video.  Read from ffmpeg's description of the file."""
+@dataclass
+class Picture:
+    """What ffmpeg says about a file's video."""
+
+    hdr: str | None = None  # HDR transfer: "arib-std-b67" = HLG, as iPhones record; "smpte2084" = PQ
+    turn: int = 0           # degrees clockwise to turn the stored picture to see it upright
+    plain: bool = False     # ordinary 4:2:0 colour, which the graphics card can decode
+
+
+def _picture(path: str) -> Picture:
+    import re
     import subprocess
 
     ff = _ffmpeg()
     if ff is None:
-        return None
+        return Picture()
     try:
-        info = subprocess.run([ff, "-hide_banner", "-i", path], capture_output=True, text=True, timeout=30).stderr
+        info = subprocess.run([ff, "-hide_banner", "-i", path], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=30).stderr
     except Exception:
-        return None
-    for line in info.splitlines():
-        if "Video:" in line:
-            for t in ("arib-std-b67", "smpte2084"):
-                if t in line:
-                    return t
-            return None
-    return None
+        return Picture()
+    line = next((x for x in info.splitlines() if "Video:" in x), "")
+    hdr = next((t for t in ("arib-std-b67", "smpte2084") if t in line), None)
+    turned = re.search(r"rotation of (-?[\d.]+) degrees", info)
+    turn = round(-float(turned.group(1))) % 360 if turned else 0
+    return Picture(hdr, turn, "yuv420p" in line or "yuvj420p" in line)
 
 
-def _needs_copy(path: str) -> tuple[bool, float, str | None]:
+def _needs_copy(path: str) -> tuple[bool, float, Picture]:
     import cv2
 
-    hdr = _hdr_transfer(path)
+    pic = _picture(path)
     cap = cv2.VideoCapture(path)
     if not cap.isOpened():
-        return True, 0.0, hdr
+        return True, 0.0, pic
     fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
     dur = (cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0) / fps
     four = int(cap.get(cv2.CAP_PROP_FOURCC))
@@ -129,52 +143,116 @@ def _needs_copy(path: str) -> tuple[bool, float, str | None]:
     wide = cap.get(cv2.CAP_PROP_FRAME_WIDTH) > PREVIEW_WIDTH
     cap.release()
     playable = codec in ("avc1", "h264") and path.lower().endswith(".mp4")
-    return (wide or not playable or hdr is not None), dur, hdr
+    return (wide or not playable or pic.hdr is not None), dur, pic
 
 
-def _video_filter(hdr: str | None) -> str:
-    """Scale to at most PREVIEW_WIDTH; HDR video is first tone-mapped to ordinary (SDR) colours.
-    Read without this, HDR colours come out washed out: the sticker reader kept a fifth fewer
-    stickers and misread more (backend/research/NOTES.md, step 3)."""
-    scale = f"scale='min({PREVIEW_WIDTH},iw)':-2"
-    if hdr is None:
-        return scale
+def _to_sdr(hdr: str) -> str:
+    """Tone-map HDR video to ordinary (SDR) colours.  Read without this, HDR colours come out
+    washed out: the sticker reader kept a fifth fewer stickers and misread more
+    (backend/research/NOTES.md, step 3)."""
     return (f"zscale=tin={hdr}:pin=bt2020:min=bt2020nc:t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,"
-            f"tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,{scale}")
+            f"tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p")
+
+
+TURNS = {0: "", 90: ",transpose=clock", 180: ",hflip,vflip", 270: ",transpose=cclock"}
+
+
+def _reading_filter(hdr: str | None) -> str:
+    """For the copy that is read: ordinary colours first, then at most PREVIEW_WIDTH wide.  Shrinking
+    first is 3x faster and looks the same, but sample 11 was then read with 17 wrong turns instead of
+    none (backend/research/NOTES.md, "Faster uploads"); nobody waits for this copy, so it stays."""
+    scale = f"scale='min({PREVIEW_WIDTH},iw)':-2"
+    return scale if hdr is None else f"{_to_sdr(hdr)},{scale}"
+
+
+def _quick_ways(pic: Picture) -> list[tuple[list[str], str]]:
+    """(input options, filter) to make a copy QUICK_WIDTH wide, only to look at, the fastest way first:
+    decoded and shrunk by the graphics card.  The last way needs no graphics card."""
+    ways = [([], f"scale='min({QUICK_WIDTH},iw)':-2,format=yuv420p")]
+    if pic.plain and pic.turn in TURNS:
+        # frames on the card are not turned upright by ffmpeg, so the stored side that ends up
+        # as the width is the one to limit, and the turn is made here
+        size = f"w='min({QUICK_WIDTH},iw)':h=-2" if pic.turn % 180 == 0 else f"w=-2:h='min({QUICK_WIDTH},ih)'"
+        ways.insert(0, (["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"],
+                        f"scale_cuda={size}:format=nv12,hwdownload,format=nv12{TURNS[pic.turn]},format=yuv420p"))
+    return ways
+
+
+def _convert(src: str, out: str, ways: list[tuple[list[str], str]], encoder: list[str], progress=None) -> None:
+    """Make a copy of a video, trying each way until one works."""
+    import subprocess
+
+    ff = _ffmpeg()
+    if ff is None:
+        raise RuntimeError("the video converter (imageio-ffmpeg) isn't installed")
+    error = ""
+    for options, vf in ways:
+        cmd = [ff, "-hide_banner", "-loglevel", "error", "-y", *options, "-i", src, "-vf", vf,
+               "-c:v", "libx264", *encoder, "-pix_fmt", "yuv420p", "-an", "-movflags", "+faststart",
+               "-progress", "pipe:1", "-nostats", out]
+        # errors go to the same pipe: a second one, left unread, could fill up and stop ffmpeg
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                encoding="utf-8", errors="replace")
+        said: list[str] = []
+        for line in proc.stdout:
+            key, _, value = line.strip().partition("=")
+            if key == "out_time_us" and value.isdigit():
+                if progress:
+                    progress(int(value) / 1e6)
+            elif not value or " " in key:
+                said = (said + [line.strip()])[-5:]
+        if proc.wait() == 0:
+            return
+        error = " ".join(said)[-300:]
+        log.warning("a way to copy the video failed: %s", error)
+    raise RuntimeError(error or "conversion failed")
+
+
+def _remove(path: str | None) -> None:
+    try:
+        if path:
+            os.remove(path)
+    except OSError:
+        pass
 
 
 def _make_preview(up: Upload) -> None:
-    import subprocess
-
     try:
-        copy, up.duration, hdr = _needs_copy(up.path)
+        copy, up.duration, pic = _needs_copy(up.path)
         if not copy:
             up.preview, up.status, up.progress = up.path, "ready", 1.0
             return
-        ff = _ffmpeg()
-        if ff is None:
-            raise RuntimeError("the video converter (imageio-ffmpeg) isn't installed")
         out = os.path.splitext(up.path)[0] + "_1080p.mp4"
-        cmd = [ff, "-hide_banner", "-loglevel", "error", "-y", "-i", up.path,
-               "-vf", _video_filter(hdr), "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
-               "-pix_fmt", "yuv420p", "-an", "-movflags", "+faststart", "-progress", "pipe:1", "-nostats", out]
-        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        for line in proc.stdout:  # out_time_us=...
-            if line.startswith("out_time_us=") and up.duration:
-                try:
-                    up.progress = min(0.99, int(line.split("=")[1]) / 1e6 / up.duration)
-                except ValueError:
-                    pass
-        if proc.wait() != 0:
-            raise RuntimeError(proc.stderr.read()[-300:] or "conversion failed")
+
+        def progress(t: float) -> None:
+            if up.duration:
+                up.progress = min(0.99, t / up.duration)
+
+        _convert(up.path, out, [([], _reading_filter(pic.hdr))], ["-preset", "veryfast", "-crf", "23"], progress)
         up.preview, up.status, up.progress = out, "ready", 1.0
-        os.remove(up.path)
+        with up.lock:  # the quick copy may still be reading the original
+            _remove(up.path)
     except Exception as exc:
         up.status, up.error = "error", f"The video couldn't be prepared ({exc})."
+    finally:
+        up.finished.set()
+
+
+def quick_copy(up: Upload) -> str:
+    """A small copy to mark the solve on, in seconds, for a browser that can't play the original.
+    Its colours are not corrected: it is only looked at, never read."""
+    with up.lock:
+        if up.status == "ready" and up.preview:
+            return up.preview
+        if up.quick is None:
+            out = os.path.splitext(up.path)[0] + "_quick.mp4"
+            _convert(up.path, out, _quick_ways(_picture(up.path)), ["-preset", "ultrafast", "-crf", "24"])
+            up.quick = out
+        return up.quick
 
 
 def prepare(path: str) -> Upload:
-    """Start making a playable copy of an uploaded video (for marking the solve on it)."""
+    """Start making the copy of an uploaded video that is read (the solve can be marked meanwhile)."""
     up = Upload(uuid.uuid4().hex[:12], path)
     with _LOCK:
         UPLOADS_DONE[up.id] = up
@@ -185,12 +263,8 @@ def prepare(path: str) -> Upload:
 def _drop_upload(upload_id: str | None) -> None:
     up = UPLOADS_DONE.pop(upload_id, None) if upload_id else None
     if up:
-        for p in {up.path, up.preview}:
-            try:
-                if p:
-                    os.remove(p)
-            except OSError:
-                pass
+        for p in {up.path, up.preview, up.quick}:
+            _remove(p)
 
 
 def new_upload_path(ext: str) -> str:
@@ -198,8 +272,9 @@ def new_upload_path(ext: str) -> str:
     return os.path.abspath(os.path.join(UPLOADS, f"{uuid.uuid4().hex}{ext}"))
 
 
-def start(path: str, scramble: str, solution: str | None = None, t_start: float | None = None,
+def start(path: str | None, scramble: str, solution: str | None = None, t_start: float | None = None,
           t_end: float | None = None, upload_id: str | None = None) -> Job:
+    """Analyze the video at ``path``, or the prepared upload ``upload_id`` as soon as its copy is made."""
     job = Job(uuid.uuid4().hex[:12], scramble, solution or None, start=t_start, end=t_end, upload_id=upload_id)
     with _LOCK:
         JOBS[job.id] = job
@@ -210,8 +285,23 @@ def start(path: str, scramble: str, solution: str | None = None, t_start: float 
     return job
 
 
-def _run(job: Job, path: str) -> None:
+def _prepared(job: Job) -> str:
+    """The copy of the job's upload, once it is made."""
+    up = UPLOADS_DONE.get(job.upload_id)
+    if up is None:
+        raise VideoError("That video is no longer on the server. Upload it again.")
+    if not up.finished.is_set():
+        job.status = "preparing"
+        up.finished.wait()
+    if up.status != "ready" or not up.preview:
+        raise VideoError(up.error or "The video couldn't be prepared.")
+    return up.preview
+
+
+def _run(job: Job, path: str | None) -> None:
     try:
+        if job.upload_id:
+            path = _prepared(job)
         if job.solution:
             _read(job, path, 0.0, 0.9)
             job.status, job.progress = "tracking", 0.95
@@ -253,14 +343,37 @@ def _read(job: Job, path: str, lo: float, hi: float, every: bool = False) -> Non
                           start=job.start, end=job.end, every=every)
 
 
+def _same(a, b) -> bool:
+    """Do two answers make the same turns?"""
+    from .decode import turns_in_time
+
+    return [m[0] for m in turns_in_time(a)] == [m[0] for m in turns_in_time(b)]
+
+
+def _algorithms():
+    """The last-layer algorithms in the library, and those in the person's saved solves."""
+    from .. import history
+    from ..algs.library import default_library
+    from .endings import from_library, from_solve
+
+    algs = from_library(default_library())
+    try:
+        for scramble, moves in history.recent():
+            algs = algs + from_solve(scramble, moves)
+    except Exception:  # only a help for the search
+        log.exception("the saved solves couldn't be read")
+    return algs
+
+
 def guessed_result(job: Job, path: str) -> dict:
     """Guess the moves from the video and the scramble.
 
-    CubeCheck reads the video first (quick).  If the moves found take the scramble to solved, that
-    is the answer.  If not, Cube Cam's own reader has a go, and the better of the two is kept: one
-    that reaches solved, else the one that reads the scrambled cube right more often.  Each reader
-    is better on some videos (backend/research/NOTES.md)."""
+    Two readers read every frame: CubeCheck and Cube Cam's own.  The search through all frames
+    (wholesolve.py) runs on CubeCheck's readings and again on both together, which got solves right
+    that either alone did not (backend/research/NOTES.md).  When the two answers agree, the surer
+    counts; when not, the one from both.  The older searches are for videos where that finds nothing."""
     from ..tracking import cubecheck
+    from . import wholesolve
     from .decode import decode
 
     scrambled = Cube(SOLVED_COLORS).move(parse(job.scramble))
@@ -268,25 +381,49 @@ def guessed_result(job: Job, path: str) -> dict:
     upright = next(r for r in orientations().values() if scrambled.move(r.split()).s[4::9] == SOLVED_COLORS[4::9])
     start = scrambled.move(upright.split()).s
     solve = (job.start, job.end) if job.start is not None and job.end is not None else None
-    tried = []  # (readings, moves found) per reader
-    cube_motion = None
+    cc = own = first = both = None
+    cube_motion, looks = None, []
     if cubecheck.available():
         job.status = "reading"
         try:
-            scan, cube_motion = cubecheck.scan(path, _at(job, 0.0, 0.3), job.start, job.end)
+            cc, cube_motion, looks = cubecheck.scan(path, _at(job, 0.0, 0.3), job.start, job.end)
             job.status = "tracking"
-            tried.append((scan, decode(start, scan.observations, cube_motion, scan.fps, solve, _at(job, 0.3, 0.5))))
+            first = wholesolve.solve(start, cc.observations, looks, cube_motion, cc.fps, solve, _at(job, 0.3, 0.4), quick=True)
         except VideoError:
             raise
         except Exception:  # the graphics card is busy, say: Cube Cam's own reader still works
             log.exception("CubeCheck couldn't read the video")
-    if not any(d.joined and (d.fit is None or d.fit >= SCRAMBLE_FITS) for _, d in tried):
-        _read(job, path, 0.5, 0.75, every=True)
-        own = job.scan
-        job.status = "tracking"
-        if any(o.faces for o in own.observations):
-            motion = cube_motion or own.motion
-            tried.append((own, decode(start, own.observations, motion, own.fps, solve, _at(job, 0.75, 0.97))))
+    _read(job, path, 0.4, 0.8, every=True)
+    own = job.scan
+    job.status = "tracking"
+    motion = cube_motion or own.motion
+    seen = any(o.faces for o in own.observations)
+    if seen:
+        try:
+            more = wholesolve.own_looks(own.observations, start, wholesolve.OWN_WEIGHT if looks else 1.0)
+            # known algorithms only when it can't be read without them: they find more, but were wrong at times
+            for way, part in (("usual", (0.8, 0.86)), ("wide", (0.86, 0.91)), ("known", (0.91, 0.95))):
+                d = wholesolve.solve(start, (cc or own).observations, looks + more, motion, own.fps, solve, _at(job, *part),
+                                     way == "wide", _algorithms() if way == "known" else None)
+                if d is not None and first is not None and _same(first, d) and first.sure > d.sure:
+                    d = first
+                if d is not None and (both is None or d.sure > both.sure):
+                    both = d
+                if both is not None and both.sure >= SURE:
+                    break
+        except Exception:
+            log.exception("the search through both readings failed")
+    if both is None and looks:  # only CubeCheck to go by: now with more care where hands hide the cube
+        try:
+            first = wholesolve.solve(start, cc.observations, looks, cube_motion, cc.fps, solve, _at(job, 0.95, 0.96))
+        except Exception:
+            log.exception("the search through CubeCheck's readings failed")
+    found = both or first
+    tried = [(cc or own, found)] if found is not None else []  # (readings, moves found)
+    if not tried:
+        for scan in [x for x in (cc, own if seen else None) if x is not None and x.observations]:
+            tried.append((scan, decode(start, scan.observations, motion, scan.fps, solve, _at(job, 0.96, 0.98))))
+    if (found is None or (found.sure or 0.0) < SURE) and not any(d.joined and d.sure is None for _, d in tried):
         # the older, much slower search: front-face readings, and videos a selfie camera saved mirrored
         fits = max((d.fit or 0.0 for _, d in tried), default=0.0)
         lost = not any(d.steps for _, d in tried)
@@ -296,7 +433,7 @@ def guessed_result(job: Job, path: str) -> dict:
                 job.scan = own
                 moves = [(m.move, m.t, m.confidence) for m in tr.moves]
                 return _guess(job, moves, tr.solved, tr.mirror, colour_costs(own.observations, tr.mirror), [])
-    job.scan, d = max(tried, key=lambda x: (x[1].joined, bool(x[1].steps), x[1].fit or 0.0))
+    job.scan, d = max(tried, key=lambda x: (x[1].joined, bool(x[1].steps), x[1].sure or 0.0, x[1].fit or 0.0))
     return _package(job, d, max((x.fit for _, x in tried if x.fit is not None), default=None), upright)
 
 
@@ -306,14 +443,18 @@ def _package(job: Job, d, fit: float | None, upright: str = "") -> dict:
     from .decode import write
 
     warnings = []
-    if fit is not None and fit < SCRAMBLE_FITS:
+    # a whole solve that fits from the scramble to solved shows the scramble is right, however badly the start was read
+    if fit is not None and fit < SCRAMBLE_FITS and (d.sure or 0.0) < SURE:
         warnings.append("The cube at the start of the video doesn't look like this scramble. Check the scramble you typed.")
     if not d.joined:
         where = "" if d.gap is None else f" Moves around {d.gap:.1f} s are the least certain."
         warnings.append(f"Cube Cam couldn't follow the whole solve: these moves don't end with a solved cube, and some are missing or wrong.{where}")
+    elif d.sure is not None and d.sure < SURE:
+        where = "" if d.gap is None else f" It is least sure around {d.gap:.1f} s: check the moves there."
+        warnings.append(f"These moves solve the cube, but Cube Cam is only {d.sure:.0%} sure that every one is what you did.{where}")
     moves = write(d)
     moves = [(r, moves[0][1], moves[0][2]) for r in upright.split()] + moves if moves else []
-    return _guess(job, moves, d.joined, False, d.views, warnings)
+    return {**_guess(job, moves, d.joined, False, d.views, warnings), "sure": d.sure}
 
 
 def _guess(job: Job, moves: list[tuple[str, float, float]], solved: bool, mirror: bool, views, warnings: list[str]) -> dict:

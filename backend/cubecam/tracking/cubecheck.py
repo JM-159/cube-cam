@@ -207,6 +207,20 @@ def labels_from(probs: np.ndarray, use: np.ndarray) -> str:
     return "".join("?" if a[k] == 6 or p[k] < SURE or not use[k // 9] else LETTER[CLASSES[a[k]]] for k in range(27)) + "?" * 27
 
 
+# the reader's classes as Cube Cam's colour numbers (LETTERS)
+_COLOUR = [LETTERS.index(LETTER[c]) for c in CLASSES[:6]]
+
+
+def look(t: float, corners: np.ndarray, use: np.ndarray, probs: np.ndarray):
+    """The whole reading of one frame, sure or not, for the search through every frame (vision.wholesolve)."""
+    from ..vision.wholesolve import from_chances
+
+    c, known = np.zeros((54, 6)), np.zeros(54)
+    c[np.arange(27)[:, None], _COLOUR] = probs[:, :6]
+    known[:27] = np.repeat(use, 9)
+    return from_chances(t, hold_matrix(corners), c, known)
+
+
 def observation(t: float, labels: str, rot: np.ndarray) -> Observation:
     faces = {}
     for i, f in enumerate(FACES):
@@ -227,9 +241,10 @@ def _crop(gray: np.ndarray, box) -> np.ndarray:
     return cv2.resize(gray[y0:y1, x0:x1], (64, 64), interpolation=cv2.INTER_AREA).astype(np.int16)
 
 
-def scan(path: str, progress: Callable[[float], None] | None = None, start: float | None = None, end: float | None = None) -> tuple[VideoScan, list[float]]:
+def scan(path: str, progress: Callable[[float], None] | None = None, start: float | None = None, end: float | None = None) -> tuple[VideoScan, list[float], list]:
     """Read every frame of the marked solve (and a moment round it).  Returns the readings, and per
-    frame how much the picture of the cube itself changed (0 outside the part read)."""
+    frame how much the picture of the cube itself changed (0 outside the part read), and every reading
+    in full (``look``)."""
     cap = _open(path)
     fps = cap.get(cv2.CAP_PROP_FPS)
     if not (1 <= fps <= 480):
@@ -247,6 +262,7 @@ def scan(path: str, progress: Callable[[float], None] | None = None, start: floa
     want = max(1, (min(i1, total) if total else i1) - i0)
     motion, cube_motion = [0.0] * i0, [0.0] * i0
     obs: list[Observation] = []
+    looks: list = []
     box = prev = small = None
     with _LOCK:
         reader = Reader()
@@ -265,6 +281,7 @@ def scan(path: str, progress: Callable[[float], None] | None = None, start: floa
             cube_motion.append(0.0 if prev is None or box is None else float(np.mean(np.abs(_crop(g, box) - _crop(prev, box)))))
             prev = g
             if r is not None:
+                looks.append(look(i / fps, r[0], r[1], r[2]))
                 lab = labels_from(r[2], r[1])
                 if 54 - lab.count("?") >= 3:
                     obs.append(observation(i / fps, *as_held(lab, hold_matrix(r[0]))))
@@ -277,4 +294,4 @@ def scan(path: str, progress: Callable[[float], None] | None = None, start: floa
     n = max(read_to, total)
     motion += [0.0] * (n - read_to)
     cube_motion += [0.0] * (n - read_to)
-    return VideoScan(fps, n / fps, width, height, n, obs, [round(x, 2) for x in motion]), cube_motion
+    return VideoScan(fps, n / fps, width, height, n, obs, [round(x, 2) for x in motion]), cube_motion, looks

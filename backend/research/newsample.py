@@ -61,7 +61,7 @@ def main(n: int) -> None:
     os.makedirs(out)
     t = time.time()
     path = app_copy(n)
-    print(f"copy: {path} ({time.time() - t:.0f}s, hdr={jobs._hdr_transfer(c['video'])})", flush=True)
+    print(f"copy: {path} ({time.time() - t:.0f}s, hdr={jobs._picture(c['video']).hdr})", flush=True)
     summary = {"sample": n, "copy": path}
     for label, marks in (("whole", None), ("marked", "from_whole")):
         t = time.time()

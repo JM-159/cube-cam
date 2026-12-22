@@ -337,8 +337,9 @@ async def _save_video(video: UploadFile) -> str:
 
 @app.post("/api/video/upload")
 async def video_prepare(video: UploadFile = File(...)):
-    """Upload a video to mark the solve on it first: Cube Cam makes a copy every browser can
-    play (phones record HEVC).  Poll GET /api/video/upload/{id}; play .../file."""
+    """Upload a video to mark the solve on it first.  Cube Cam makes the copy it reads in the
+    background (poll GET /api/video/upload/{id}; play .../file); an analysis can be asked for
+    before that is done.  .../quick is for a browser that can't play the original."""
     from ..vision import jobs
 
     up = jobs.prepare(await _save_video(video))
@@ -368,6 +369,20 @@ def video_prepare_file(upload_id: str):
     if up.status != "ready" or not up.preview:
         raise HTTPException(409, detail={"errors": ["The video is still being prepared."]})
     return FileResponse(up.preview, media_type="video/mp4")
+
+
+@app.get("/api/video/upload/{upload_id}/quick")
+def video_quick_file(upload_id: str):
+    """A small copy every browser can play (phones record HEVC), made when first asked for."""
+    from fastapi.responses import FileResponse
+
+    from ..vision import jobs
+
+    up = _upload(upload_id)
+    try:
+        return FileResponse(jobs.quick_copy(up), media_type="video/mp4")
+    except Exception as exc:
+        raise HTTPException(422, detail={"errors": [f"The video couldn't be prepared ({exc})."]})
 
 
 @app.post("/api/video")
@@ -403,9 +418,9 @@ async def video_upload(
             raise HTTPException(422, detail={"errors": [f"Your moves can't be read: {exc}"]})
     if upload_id:
         up = _upload(upload_id)
-        if up.status != "ready" or not up.preview:
-            raise HTTPException(409, detail={"errors": ["The video is still being prepared."]})
-        job = jobs.start(up.preview, scramble, solution.strip() or None, start, end, upload_id=up.id)
+        if up.status == "error":
+            raise HTTPException(422, detail={"errors": [up.error or "The video couldn't be prepared."]})
+        job = jobs.start(None, scramble, solution.strip() or None, start, end, upload_id=up.id)
         return {"id": job.id}
     if video is None:
         raise HTTPException(422, detail={"errors": ["Choose a video of your solve."]})
@@ -421,7 +436,10 @@ def video_status(job_id: str):
     job = jobs.JOBS.get(job_id)
     if job is None:
         raise HTTPException(404, detail={"errors": ["That analysis isn't here any more (the server may have restarted). Upload the video again."]})
-    return {"id": job.id, "status": job.status, "progress": job.progress, "error": job.error, "result": job.result}
+    progress = job.progress
+    if job.status == "preparing" and (up := jobs.UPLOADS_DONE.get(job.upload_id)):
+        progress = round(up.progress, 3)
+    return {"id": job.id, "status": job.status, "progress": progress, "error": job.error, "result": job.result}
 
 
 class RetimeIn(BaseModel):

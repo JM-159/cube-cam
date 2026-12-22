@@ -7,8 +7,9 @@ import { fullMask } from "../cube";
 type Move = { id: number; move: string; t: number; confidence: number };
 
 const SPEEDS = [0.25, 0.5, 1];
-/** below this a guessed move is shown as unsure (most right guesses sit near 0.3, lost ones at 0) */
-const UNSURE = 0.1;
+const UNSURE = 0.1; // timed moves below this were not seen themselves
+const UNSURE_GUESS = 0.6; // guessed moves below this are worth a look
+const SURE = 0.85; // below this the backend adds its own warning
 const KEYPAD = ["U", "D", "R", "L", "F", "B", "M", "r", "u", "x", "y", "z"];
 const MOVE_RE = /^(?:[URFDLBMESxyz]|[URFDLB]w|[urfdlb])(?:2|'|2'|)$/;
 let nextId = 1;
@@ -23,6 +24,8 @@ const kept: {
   result: VideoResult | null;
   edits: { moves: Move[]; start: number; end: number } | null;
   uploadId: string | null;
+  /** the upload on its way to the server; resolves to its id */
+  sending: Promise<string> | null;
   marks: { start: number | null; end: number | null };
   /** what the result was read for */
   asked: { scramble: string; solution: string } | null;
@@ -33,6 +36,7 @@ const kept: {
   result: null,
   edits: null,
   uploadId: null,
+  sending: null,
   marks: { start: null, end: null },
   asked: null,
 };
@@ -61,8 +65,14 @@ function timedFromStart(moves: { move: string; t: number }[], start: number, end
   return { solution, total: Math.max(0.01, end - s0).toFixed(2) };
 }
 
+/** A file's own address ends with the page; the server's addresses don't need giving back. */
+const release = (url: string | null) => {
+  if (url?.startsWith("blob:")) URL.revokeObjectURL(url);
+};
+
 /**
- * The solve video: upload, the playable copy, the analysis job and its result.
+ * The solve video: shown from the person's own file at once, while the server gets it and makes
+ * the copy it reads; then the analysis job and its result.
  * The page around it supplies the scramble and the typed moves.
  */
 export function useVideo() {
@@ -73,7 +83,11 @@ export function useVideo() {
   const [typedMoves, setTypedMoves] = useState(false);
   const [result, setResult] = useState<VideoResult | null>(kept.result);
   const [prepared, setPrepared] = useState<Prepared | null>(
-    kept.uploadId ? { id: kept.uploadId, status: "ready", progress: 1, duration: null } : null,
+    kept.uploadId
+      ? { id: kept.uploadId, status: "preparing", progress: 0, duration: null }
+      : kept.sending
+        ? { id: "", status: "uploading", progress: 0, duration: null }
+        : null,
   );
   const [marks, setMarks] = useState(kept.marks);
 
@@ -82,44 +96,57 @@ export function useVideo() {
     if (!result) kept.edits = null;
   }, [file, url, result, marks]);
 
-  // upload as soon as a video is chosen: the server makes a copy every browser can play
-  const pick = async (f: File | undefined) => {
+  // a chosen video plays at once from the person's own file, and goes to the server meanwhile
+  const pick = (f: File | undefined) => {
     if (!f) return;
+    release(kept.url);
     kept.edits = null;
     kept.uploadId = null;
+    const sending = api.prepareVideo(f).then(({ id }) => {
+      if (kept.sending === sending) kept.uploadId = id;
+      return id;
+    });
+    kept.sending = sending;
     setFile(f);
-    setUrl(null);
+    setUrl(URL.createObjectURL(f));
     setResult(null);
     setJob(null);
     setErrors([]);
     setMarks({ start: null, end: null });
     setPrepared({ id: "", status: "uploading", progress: 0, duration: null });
-    try {
-      const { id } = await api.prepareVideo(f);
-      setPrepared({ id, status: "preparing", progress: 0, duration: null });
-    } catch (e) {
-      setPrepared(null);
-      setErrors((e as ApiError).errors ?? [String(e)]);
-    }
   };
 
-  // wait for the playable copy
+  const uploading = prepared?.status === "uploading" ? kept.sending : null;
+  useEffect(() => {
+    if (!uploading) return;
+    const mine = () => kept.sending === uploading;
+    uploading.then(
+      (id) => mine() && setPrepared({ id, status: "preparing", progress: 0, duration: null }),
+      (e) => {
+        if (!mine()) return;
+        kept.sending = null;
+        setPrepared(null);
+        setErrors((e as ApiError).errors ?? [String(e)]);
+      },
+    );
+  }, [uploading]);
+
+  // follow the copy that is read
   useEffect(() => {
     if (!prepared || prepared.status !== "preparing") return;
     const t = window.setTimeout(async () => {
       try {
         const p = await api.preparedVideo(prepared.id);
+        if (kept.uploadId !== prepared.id) return;
         if (p.status === "error") {
           setErrors([p.error ?? "The video couldn't be prepared."]);
           setPrepared(null);
           return;
         }
         setPrepared({ id: p.id, status: p.status, progress: p.progress, duration: p.duration });
-        if (p.status === "ready") {
-          kept.uploadId = p.id;
-          setUrl(api.preparedVideoUrl(p.id));
-        }
+        if (p.status === "ready") setUrl((u) => u ?? api.preparedVideoUrl(p.id));
       } catch (e) {
+        if (kept.uploadId !== prepared.id) return;
         setErrors((e as ApiError).errors ?? [String(e)]);
         setPrepared(null);
       }
@@ -127,37 +154,62 @@ export function useVideo() {
     return () => window.clearTimeout(t);
   }, [prepared]);
 
+  /** This browser can't play the person's own file: show a small copy from the server instead. */
+  const cantPlay = async () => {
+    const { sending } = kept;
+    if (!sending || !kept.url?.startsWith("blob:")) return;
+    release(kept.url);
+    setUrl(null);
+    try {
+      const quick = await api.quickVideo(await sending);
+      if (kept.sending === sending) setUrl((u) => u ?? quick);
+    } catch {
+      // the copy that is read is shown when it is ready
+    }
+  };
+
   /** Start reading the video; when something is missing the reason goes in errors. */
   const analyze = async (scramble: string, solution: string) => {
     setErrors([]);
-    if (!file && !kept.uploadId) return setErrors(["Choose a video of your solve first."]);
-    if (!prepared || prepared.status !== "ready") return setErrors(["Wait until the video is ready, then mark the solve."]);
+    const { sending } = kept;
+    if (!prepared || !sending) return setErrors(["Choose a video of your solve first."]);
     if (!scramble.trim()) return setErrors(["Type the scramble you used, so Cube Cam knows where the solve starts."]);
     if (marks.start !== null && marks.end !== null && marks.end <= marks.start)
       return setErrors(["The solve has to end after it starts. Mark the start and end again."]);
+    const moves = stripComments(solution);
+    setTypedMoves(!!moves);
+    setJob({ id: "", status: "sending", progress: 0 });
     try {
-      const moves = stripComments(solution);
-      const { id } = await api.analyzePrepared(prepared.id, scramble, moves, marks.start, marks.end);
+      const { id } = await api.analyzePrepared(await sending, scramble, moves, marks.start, marks.end);
+      if (kept.sending !== sending) return;
       kept.jobId = id;
       kept.edits = null;
       kept.asked = { scramble, solution: moves };
-      setTypedMoves(!!moves);
       setResult(null);
       setJob({ id, status: "queued", progress: 0 });
     } catch (e) {
+      if (kept.sending !== sending) return;
+      setJob(null);
       setErrors((e as ApiError).errors ?? [String(e)]);
     }
   };
 
   // poll the job
   useEffect(() => {
-    if (!job || job.status === "done" || job.status === "error") return;
+    if (!job?.id || job.status === "done" || job.status === "error") return;
     const t = window.setTimeout(async () => {
       try {
         const j = await api.videoJob(job.id);
         setJob({ id: j.id, status: j.status, progress: j.progress });
         if (j.status === "error") setErrors([j.error ?? "The analysis failed."]);
-        if (j.status === "done" && j.result) setResult(j.result);
+        if (j.status === "done" && j.result) {
+          // the editor shows the copy that was read: lighter to step through than the original
+          if (kept.uploadId) {
+            release(kept.url);
+            setUrl(api.preparedVideoUrl(kept.uploadId));
+          }
+          setResult(j.result);
+        }
       } catch (e) {
         setErrors((e as ApiError).errors ?? [String(e)]);
         setJob(null);
@@ -179,7 +231,8 @@ export function useVideo() {
 
   /** Forget the video and start again. */
   const clear = () => {
-    Object.assign(kept, { file: null, url: null, jobId: null, result: null, edits: null, uploadId: null, marks: { start: null, end: null }, asked: null });
+    release(kept.url);
+    Object.assign(kept, { file: null, url: null, jobId: null, result: null, edits: null, uploadId: null, sending: null, marks: { start: null, end: null }, asked: null });
     setFile(null);
     setUrl(null);
     setResult(null);
@@ -196,15 +249,19 @@ export function useVideo() {
       ? typedMoves
         ? "Timing your moves…"
         : "Working out the moves…"
-      : job.status === "queued"
-        ? "Starting…"
-        : `Reading the video… ${Math.round(job.progress * 100)}%`;
+      : job.status === "sending"
+        ? "Uploading the video…"
+        : job.status === "preparing"
+          ? `Getting the video ready to read… ${Math.round(job.progress * 100)}%`
+          : job.status === "queued"
+            ? "Starting…"
+            : `Reading the video… ${Math.round(job.progress * 100)}%`;
 
   return {
     file,
     url,
     prepared,
-    ready: !!url && prepared?.status === "ready",
+    ready: !!url && !!prepared,
     marks,
     setMarks,
     errors,
@@ -214,6 +271,7 @@ export function useVideo() {
     result,
     jobId: kept.jobId,
     pick,
+    cantPlay,
     analyze,
     answers,
     timedSolve,
@@ -221,11 +279,11 @@ export function useVideo() {
   };
 }
 
-/** The upload area: a drop zone, then the playable copy with the solve marks. */
+/** The upload area: a drop zone, then the video with the solve marks. */
 export function VideoDrop({ v }: { v: ReturnType<typeof useVideo> }) {
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
-  const busy = v.working || v.prepared?.status === "uploading" || v.prepared?.status === "preparing";
+  const busy = v.working;
 
   if (v.result && v.url) {
     return (
@@ -252,7 +310,7 @@ export function VideoDrop({ v }: { v: ReturnType<typeof useVideo> }) {
       onDrop={(e) => {
         e.preventDefault();
         setOver(false);
-        if (!busy) void v.pick(e.dataTransfer.files?.[0]);
+        if (!busy) v.pick(e.dataTransfer.files?.[0]);
       }}
     >
       <input
@@ -263,7 +321,7 @@ export function VideoDrop({ v }: { v: ReturnType<typeof useVideo> }) {
         className="sr-only"
         tabIndex={-1}
         onChange={(e) => {
-          void v.pick(e.target.files?.[0]);
+          v.pick(e.target.files?.[0]);
           e.target.value = "";
         }}
       />
@@ -275,9 +333,9 @@ export function VideoDrop({ v }: { v: ReturnType<typeof useVideo> }) {
               Remove video
             </button>
           </div>
-          <SolveMarker url={v.url} marks={v.marks} onMarks={v.setMarks} disabled={v.working} />
+          <SolveMarker key={v.url} url={v.url} marks={v.marks} onMarks={v.setMarks} onCantPlay={v.cantPlay} disabled={v.working} />
         </>
-      ) : v.prepared && (v.prepared.status === "uploading" || v.prepared.status === "preparing") ? (
+      ) : v.prepared ? (
         <div className="vid-progress" role="status">
           <p className="drop-title">{v.file?.name ?? "Your video"}</p>
           <div className="vid-bar">
@@ -312,7 +370,7 @@ export function VideoDrop({ v }: { v: ReturnType<typeof useVideo> }) {
             <li>Send the original file (from WhatsApp, as a Document) so it isn&apos;t shrunk.</li>
           </ul>
           <p className="note">
-            The video goes to the Cube Cam server on this computer. The original is deleted once the playable copy is
+            The video goes to the Cube Cam server on this computer. The original is deleted once the copy Cube Cam reads is
             made; the copy is deleted when the server restarts or after 20 newer videos.
           </p>
         </details>
@@ -328,11 +386,13 @@ function SolveMarker({
   url,
   marks,
   onMarks,
+  onCantPlay,
   disabled,
 }: {
   url: string;
   marks: { start: number | null; end: number | null };
   onMarks: (m: { start: number | null; end: number | null }) => void;
+  onCantPlay: () => Promise<void>;
   disabled: boolean;
 }) {
   const video = useRef<HTMLVideoElement>(null);
@@ -356,10 +416,14 @@ function SolveMarker({
         controls
         muted
         playsInline
-        onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
+        onLoadedMetadata={(e) => {
+          setDuration(e.currentTarget.duration || 0);
+          // sound but no picture: the browser doesn't know this kind of video
+          if (!e.currentTarget.videoWidth) void onCantPlay();
+        }}
         onTimeUpdate={(e) => setNow(e.currentTarget.currentTime)}
         onSeeked={(e) => setNow(e.currentTarget.currentTime)}
-        onError={() => setFailed(true)}
+        onError={() => (url.startsWith("blob:") ? void onCantPlay() : setFailed(true))}
       />
       {failed && <p className="errors">The browser can&apos;t play this video. Try another browser, or upload it again.</p>}
       <div className="vid-controls">
@@ -622,7 +686,8 @@ export function VideoEditor({
     }
   };
 
-  const lowConf = sorted.filter((m) => m.confidence < UNSURE).length;
+  const unsure = timed ? UNSURE : UNSURE_GUESS;
+  const lowConf = sorted.filter((m) => m.confidence < unsure).length;
   const verified = check?.solved;
   const firstBad = check?.first_mismatch ?? null;
   const pct = (t: number) => `${(100 * t) / duration}%`;
@@ -690,7 +755,7 @@ export function VideoEditor({
               <span key={i} className="vid-bad" style={{ left: pct(b.t0), width: `max(3px, ${pct(b.t1 - b.t0)})` }} />
             ))}
             {sorted.map((m) => (
-              <i key={m.id} className={`vid-tick${m.confidence < UNSURE ? " is-unsure" : ""}`} style={{ left: pct(m.t) }} />
+              <i key={m.id} className={`vid-tick${m.confidence < unsure ? " is-unsure" : ""}`} style={{ left: pct(m.t) }} />
             ))}
             <span className="vid-head-line" style={{ left: pct(now) }} />
           </div>
@@ -727,6 +792,11 @@ export function VideoEditor({
               Each move is timed from the video using the moves you typed
               {result.read_right ? `; ${Math.round(result.read_right * 100)}% of the stickers Cube Cam read fit them` : ""}.
               Dashed moves happened between two readings, so their time is estimated from when the picture moves.
+            </p>
+          )}
+          {!timed && result.sure != null && result.sure >= SURE && (
+            <p className="vid-note">
+              Cube Cam is <strong>{Math.min(99, Math.round(result.sure * 100))}% sure</strong> that its guess got every move right.
             </p>
           )}
           {timed && lastLayer && <LastLayerNote ll={lastLayer} onSeek={(t) => { video.current?.pause(); seek(t); }} />}
@@ -785,7 +855,7 @@ export function VideoEditor({
               <li key={m.id}>
                 <button
                   type="button"
-                  className={`vid-chip${m.id === current ? " is-now" : ""}${m.id === sel ? " is-sel" : ""}${m.confidence < UNSURE ? " is-unsure" : ""}`}
+                  className={`vid-chip${m.id === current ? " is-now" : ""}${m.id === sel ? " is-sel" : ""}${m.confidence < unsure ? " is-unsure" : ""}`}
                   aria-pressed={m.id === sel}
                   onClick={() => {
                     setSel(m.id);

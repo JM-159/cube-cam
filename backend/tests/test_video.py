@@ -316,15 +316,59 @@ def test_marked_solve_reads_only_that_part():
 
 
 def test_hdr_video_is_tone_mapped_for_reading():
-    from cubecam.vision.jobs import _hdr_transfer, _video_filter
+    from cubecam.vision.jobs import Picture, _picture, _quick_ways, _reading_filter
 
-    assert "tonemap" not in _video_filter(None)
-    hlg = _video_filter("arib-std-b67")
+    assert "tonemap" not in _reading_filter(None)
+    hlg = _reading_filter("arib-std-b67")
     assert "tin=arib-std-b67" in hlg and "tonemap=hable" in hlg and hlg.endswith("-2")
+    # the copy that is only looked at is made on the graphics card if it can be, and turned upright
+    ways = _quick_ways(Picture("arib-std-b67", turn=180, plain=True))
+    assert len(ways) == 2 and "hflip,vflip" in ways[0][1] and ways[-1][0] == []
     with tempfile.TemporaryDirectory() as d:
         path = os.path.join(d, "solve.avi")
         render_video(path, "R", ["R'"], np.random.default_rng(1), tps=2.0, size=(320, 240))
-        assert _hdr_transfer(path) is None
+        assert _picture(path).hdr is None
+
+
+def test_a_way_that_fails_is_followed_by_the_next():
+    import cv2
+
+    from cubecam.vision import jobs
+
+    with tempfile.TemporaryDirectory() as d:
+        path, out = os.path.join(d, "solve.avi"), os.path.join(d, "copy.mp4")
+        render_video(path, "R", ["R'"], np.random.default_rng(1), tps=2.0, size=(320, 240))
+        jobs._convert(path, out, [([], "nosuchfilter"), ([], "scale=160:-2")], ["-preset", "ultrafast"])
+        cap = cv2.VideoCapture(out)
+        assert cap.get(cv2.CAP_PROP_FRAME_WIDTH) == 160
+        cap.release()
+
+
+def test_an_analysis_asked_for_early_waits_for_the_copy(monkeypatch):
+    import threading
+    import time
+
+    from cubecam.vision import jobs
+
+    go, read = threading.Event(), []
+
+    def make(up):
+        go.wait(5)
+        up.preview, up.status = "copy.mp4", "ready"
+        up.finished.set()
+
+    monkeypatch.setattr(jobs, "_make_preview", make)
+    monkeypatch.setattr(jobs, "guessed_result", lambda job, path: read.append(path) or {})
+    up = jobs.prepare("original.mov")
+    job = jobs.start(None, "R", upload_id=up.id)
+    time.sleep(0.2)
+    assert job.status == "preparing" and not read
+    go.set()
+    for _ in range(50):
+        if job.status == "done":
+            break
+        time.sleep(0.05)
+    assert job.status == "done" and read == ["copy.mp4"]
 
 
 def test_colour_pick_prefers_the_references_that_fit_the_scramble():

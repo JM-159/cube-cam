@@ -162,26 +162,19 @@ def test_other_frames_are_tried_until_the_cube_is_solved(monkeypatch):
 
 
 def test_the_better_reader_is_kept(monkeypatch):
+    """Without full readings the older search is used, on both readers."""
     scr, cube, moves = short(5)
     good, motion = film(cube, moves)
     junk, _ = film(Cube(SOLVED_COLORS), ["R", "U"] * 6)
     scan = lambda obs: VideoScan(FPS, len(motion) / FPS, 640, 480, len(motion), obs, list(motion))
-    reads = []
-
-    def own(path, *a, **k):
-        reads.append(path)
-        return scan(good)
-
     monkeypatch.setattr(cubecheck, "available", lambda: True)
     monkeypatch.setattr(decode, "BEAM", 40)
-    monkeypatch.setattr(jobs, "scan_video", own)
-    monkeypatch.setattr(cubecheck, "scan", lambda *a, **k: (scan(good), list(motion)))
-    r = jobs.guessed_result(jobs.Job("a", scr), "x.mp4")
-    assert r["solved"] and not reads and not r["warnings"]  # CubeCheck found it: the slower reader isn't needed
-    monkeypatch.setattr(cubecheck, "scan", lambda *a, **k: (scan(junk), list(motion)))
-    r = jobs.guessed_result(jobs.Job("b", scr), "x.mp4")
-    assert r["solved"] and reads
-    assert Cube(SOLVED_COLORS).move(parse(scr)).move([m["move"] for m in r["moves"]]).is_solved()
+    for a, b in ((junk, good), (good, junk)):
+        monkeypatch.setattr(jobs, "scan_video", lambda *x, **k: scan(b))
+        monkeypatch.setattr(cubecheck, "scan", lambda *x, **k: (scan(a), list(motion), []))
+        r = jobs.guessed_result(jobs.Job("b", scr), "x.mp4")
+        assert r["solved"]
+        assert Cube(SOLVED_COLORS).move(parse(scr)).move([m["move"] for m in r["moves"]]).is_solved()
 
 
 def test_the_wrong_scramble_is_pointed_out(monkeypatch):
@@ -189,7 +182,7 @@ def test_the_wrong_scramble_is_pointed_out(monkeypatch):
     obs, motion = film(cube, moves)
     scan = VideoScan(FPS, len(motion) / FPS, 640, 480, len(motion), obs, list(motion))
     monkeypatch.setattr(cubecheck, "available", lambda: True)
-    monkeypatch.setattr(cubecheck, "scan", lambda *a, **k: (scan, list(motion)))
+    monkeypatch.setattr(cubecheck, "scan", lambda *a, **k: (scan, list(motion), []))
     monkeypatch.setattr(decode, "BEAM", 40)
     monkeypatch.setattr(jobs, "scan_video", lambda *a, **k: scan)
     r = jobs.guessed_result(jobs.Job("a", "D L2 F' R2 B U' L D2 R F2 U B' L2 D' F R' U2 B2"), "x.mp4")

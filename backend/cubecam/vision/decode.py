@@ -7,6 +7,8 @@ Then they replay from the scramble to solved, which makes wrong moves unlikely b
 When they never meet, the moves before and after the place where they come closest are returned,
 with the gap marked.
 
+The search through every frame (wholesolve.py) comes first; this one is for when that finds nothing.
+
 Between two readings 0 to MAX_STEP turns are tried (none when the cube's picture didn't change).
 The cube is followed in its own frame: how it is held is guessed alongside and only matters for
 writing the moves the way the person did them (``write``).  Tested in backend/research/NOTES.md.
@@ -71,6 +73,7 @@ class Decoded:
     gap: float | None    # when they don't: the moment the moves before and after don't meet (s)
     views: list[Seen]
     fit: float | None    # how well the readings before the solve fit the scrambled cube (0-1), if any do
+    sure: float | None = None  # the chance that every turn is right, when the search can tell (wholesolve.py)
 
 
 def _undoes(a: str, b: str) -> bool:

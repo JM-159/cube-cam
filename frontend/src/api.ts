@@ -161,6 +161,8 @@ export type VideoResult = {
   height: number;
   moves: VideoMove[];
   solved: boolean;
+  /** guessed moves: the chance (0-1) that every one is right; null when it can't be told */
+  sure?: number | null;
   mirror: boolean;
   start: number | null;
   end: number | null;
@@ -171,7 +173,7 @@ export type VideoResult = {
 };
 export type VideoJob = {
   id: string;
-  status: "queued" | "reading" | "tracking" | "done" | "error";
+  status: "queued" | "preparing" | "reading" | "tracking" | "done" | "error";
   progress: number;
   error: string | null;
   result: VideoResult | null;
@@ -319,7 +321,7 @@ export const api = {
     f.append("solution", solution);
     return call<{ id: string }>("/video", f);
   },
-  /** Upload a video first, to mark the solve on a copy every browser can play. */
+  /** Upload a video first; the server makes the copy it reads while the solve is marked. */
   prepareVideo: (file: File) => {
     const f = new FormData();
     f.append("video", file, file.name);
@@ -330,6 +332,13 @@ export const api = {
       `/video/upload/${id}`,
     ),
   preparedVideoUrl: (id: string) => `/api/video/upload/${id}/file`,
+  /** The address of a small copy every browser can play, once the server has made it. */
+  quickVideo: async (id: string) => {
+    const url = `/api/video/upload/${id}/quick`;
+    const r = await fetch(url, { headers: { Range: "bytes=0-0" } });
+    if (!r.ok) throw new Error("no quick copy");
+    return url;
+  },
   analyzePrepared: (id: string, scramble: string, solution: string, start: number | null, end: number | null) => {
     const f = new FormData();
     f.append("upload_id", id);

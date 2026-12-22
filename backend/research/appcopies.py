@@ -46,4 +46,4 @@ if __name__ == "__main__":
             os.replace(up.preview, dst)
         else:  # no conversion needed
             os.replace(tmp, dst)
-        print(f"{name}: hdr={jobs._hdr_transfer(orig)} {time.time() - t:.0f}s", flush=True)
+        print(f"{name}: hdr={jobs._picture(orig).hdr} {time.time() - t:.0f}s", flush=True)

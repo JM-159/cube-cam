@@ -672,3 +672,95 @@ The user said "Yes, add it" (CubeCheck and the new move reader). In the app now,
 3: 32/59, 4: 54/69, 5: 50/57, 6: 47/79, 7: 42/75, 8: 26/65, 11: 38/73. TRIES, reading every frame and the reader order
 were decided after seeing these solves: a new solve is the fair test. Solve 3, all right in the research run with the
 app's reader, isn't here (cause not pinned down: the cube's motion is measured differently, and it is as fragile as 9).
+
+### Sample 14 (IMG_6286, added 2026-12-17): first new solve since the app's reader was settled
+4K HLG, window 5.67-25.15 s, 80 typed moves (74 turns) that solve the scramble; 2-look OLL + T-perm. `appguess.py` on it
+(`runs/2026-12-17_app-guess-sample14/`): **0/72 wrong** (72 = turns after joining same-face neighbours), CubeCheck alone, 55 s.
+- TRIES, every frame and the reader order were chosen on 3-13, so this is the first fair test of them. One solve only.
+- The window comes from the typed moves' alignment, so also run with 5.2-25.6, 4.9-25.2, 5.8-25.0 and no marks at all:
+  0 wrong each time, the same moves (53-71 s).
+- The turns are right but not always written as typed: pair 2 `y R U R' y'` came out as `B U B'`, the OLL's `F' r U R' U' r' F R`
+  as `x U' L U R' U' L' U Lw`, and the cross's `r U2 x'` as `L F2`. Same turns of the cube, other hold.
+- All twelve now: 294/796 = 36.9% wrong (3-13 not run again); 9, 12, 13, 14 all right.
+- Timed typed moves (newsample.py): solved, 51 of 74 turns seen, read_right 0.866, last layer "verified" but by a margin
+  of 0.005 over the other T-perm. Not uploaded to Kaggle.
+
+## Frame-level decoder (`cubecam/vision/wholesolve.py`, 2026-12-17, local, 0 GPU hours on Kaggle)
+Asked: whole solves tracked with more than 85% confidence. No new training was needed: the readings were good enough, the old
+decoder threw most of them away (one reading per 0.1 s, CubeCheck's chances cut to yes/no at 0.9).
+Now a hidden Markov model over (cube, hold) on every frame: chances summed in 0.05 s steps (one frame counts `temp` 0.15 at 60 fps,
+as neighbours repeat the same mistakes), at most one turn or slice a step, 4,000 cubes x all 24 holds, both directions, then
+exact forward-backward among the cubes kept. Code: `hmm.py` (saved readings, `truth_path`), `hmmeval.py`, `hmmstress.py`,
+`hmmextra.py`, `lost.py`, `dips.py`, `usual.py`, `motionstat.py`. Results: `runs/2026-12-17_hmm/`, `runs/2026-12-17_app-guess-frames/`.
+
+| | turns wrong | solves all right |
+|---|---|---|
+| old app (3-13 + 14) | 294/796 = 36.9% | 4/12 |
+| first run, CubeCheck alone, settings set before any result (temp 0.2) | 11/796 = 1.4% | 11/12 |
+| CubeCheck alone, final settings | 11/796 | 11/12 (3 wrong, 80% sure) |
+| + the app's own reader (weight 0.5) | **0/796** | **12/12** |
+| the same with 0.4 s of every 2.5 s blacked out | **0/796** (CubeCheck alone 6/796) | **12/12** |
+| the app itself on the video files (`appguess.py`) | **0/796** | **12/12**, 98-100% sure |
+
+- Fresh videos, never used before: IMG_6285 without marks **0/56 wrong** (97% sure in the app). Its typed solution does not
+  solve the scramble: one rotation is off in pair 1-2 (e.g. `... U y' y R' U R U ...`); with that fixed all 56 turns agree.
+  The WhatsApp copies (832 x 464) of 6285 and 6286, CubeCheck alone: 0/56 and 0/72. IMG_6078 (sample 7's scramble) and
+  IMG_6070 (the old sample 4's) reach solved at 83% and 80% (old measure); nobody typed them, so not checked.
+- **Confidence** (`sure`) = the lowest chance, over all steps, that the cube was on the way found (or one turn off it: a nudge and
+  back is the same solve). Not proof: CubeCheck alone was 99% sure of 6 wrong turns on blacked-out 3 (the OLL seen from the
+  other side). Both readers together were never wrong, so the app always uses both. Thirteen solves are too few to
+  say 99% means 99%.
+- USUAL (which side is turned) and MOVING (picture motion) are learnt from samples 3-14; the table's scores use USUAL without the
+  solve being scored, the app uses all. MOVING is not left-one-out. temp, the app reader's weight and the always-both rule were
+  chosen on these solves: the fair tests are 6285, and 14 for the readers.
+- Sample 11: the right cube fell out of the 4,000 near 28 s (hands over the cube), so the search found nothing; WIDE (12,000) is
+  tried when nothing is found or it is under 85% sure: 0 wrong, 99.9%.
+- Wrong scramble (13's video with 12's): nothing found, warning shown.
+- Time in the app 1.2-5 min (reading twice is most of it). Written hold can differ from the typed one; the turns are the same.
+
+### Faster uploads (17 Dec 2026)
+
+Before: a 27 s 4K60 HDR iPhone clip took about 70 s until it could be played (all of it the 1080p copy). Now the page plays the
+person's own file at once (0.1 s), the copy is made behind it, and an analysis asked for early waits for it. A browser without
+HEVC gets a 960-wide copy from the graphics card (5-10 s). Times on the original and the copy agree to 0.01 s.
+
+- Tried for the copy that is read: shrink on the graphics card, then tone-map (`fastcopies.py`): 23 s instead of 70 s, PSNR 39 to
+  the old copy. Samples 8-14 in the app: six all right, but **11 got 17/73 wrong at 99.7% sure**. Not used; the copy is byte for byte the old one.
+- Why (`beam11.py`): the typed solve costs 1845, the answer found 1987: the search lost the right cube, not the readings. Hands hide about
+  ten turns of the PLL at 30.8-31.8 s; forwards it is lost at 30.8, backwards at 31.8, with 30,000 cubes too. Nine variations of
+  temp/turn/bin/hold: 0/9 right on the fast copy, 7/9 on the old one (the other two find nothing). So 11 is fragile, and other solves may be.
+- `sure` only compares cubes that were kept, so it can't see this. Right answers have at most 10 turns in 0.8 s (24 answers), that wrong
+  one 13: over 12 (`BURST`) an answer is now at most 50% sure. Set on one wrong answer; it won't catch every lost search.
+- Idea: cross the hidden part with known last-layer algorithms (tried, next section).
+
+### Where hands hide the cube (17-18 Dec 2026, local, 0 GPU hours on Kaggle)
+
+Asked: make the reader better at solves where hands hide the cube. Code: `wholesolve.py` (`hidden`, `known`, `follow`), `endings.py`,
+`hmmgap.py` (the comparison), `survive.py`, `llcover.py`, `fresh6288.py`. Results: `runs/2026-12-17_hidden/`.
+
+- **hidden**: 100,000 cubes instead of 4,000, only where the cube is unseen for 0.2 s or more and until it has been seen for 0.5 s again.
+- **known**: 1,000 places each for cubes on the way through known last-layer algorithms (library + saved solves, mirrored and from
+  every side), and going on with one costs 2.2 less a turn (one of a few choices, not of 18).
+- To fit 4 GB / 6 GB RAM: three stickers a byte, hashes of the 27 neighbours without making them, only cubes that a way within
+  `slack` of the best goes through. The step gives the same cubes and costs as before.
+
+Samples 3-14, saved readings, both readers, cube blacked out for part of every 4 s; right | nothing found | wrong (over 85% sure):
+
+| | as filmed | 0.8 s | 1.2 s | 11's fast copy |
+|---|---|---|---|---|
+| old search | 12, 0, 0 | 8, 4, 0 | 4, 7, 1 (1: 35 wrong at 99.98%) | nothing found |
+| hidden 40,000 | | 11, 1, 0 | | nothing found |
+| hidden 100,000 | | | 7, 5, **0** | right, 99.9% |
+| + known, no discount | | 11, 0, 1 (with 40,000) | 7, 1, 4 (0) | 14 wrong, 15% |
+| + known | 12, 0, 0 | 11, 0, 1 (with 40,000) | **9**, 1, 2 (0) | right, 91%; **in the app 16 wrong, 89%** |
+
+- The last cell decided it: known algorithms find more but can take one for another. Two endings cost nearly the same there and
+  small differences tip it (not the list: the library alone was right too; not looked into further). `hidden` alone was never wrong.
+  So the app searches as usual, then wider, and with known algorithms only last, and such an answer is worth at most `LISTED` = 10/12
+  (the share of samples whose whole last algorithm is in the library): it always comes with the warning.
+- The app's final code on the video files: **0/796 wrong, 12/12, 98-100% sure**; 11's fast copy **0/73, 99.9%** (was 17 wrong at 99.7%).
+- Never used before: **IMG_6288, no marks: 0/80 wrong, 99.99% sure**. Its typed moves were corrected from the app's earlier guess, so
+  they are not fully independent. Its own saved solve is left out of the known algorithms (`appguess.py` does the same).
+- Time: the search on both readings is 1-4 times slower (11: 16 s to about 4 min). Timings of the night of 18 Dec are about 2.5x too
+  long: the same search on 12 and 13 took 14 and 12 s the day before, 40 and 30 s that night. In it: 2.5-8 min a solve.
+- Still open: solves hidden more than about 1 s at a time (7 at 1.2 s finds nothing; 4 and 11 wrong, with a warning).
